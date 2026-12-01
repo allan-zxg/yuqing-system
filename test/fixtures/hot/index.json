@@ -1,0 +1,41 @@
+{
+  "generator": "scripts/gen-hot-mock.js",
+  "platforms": [
+    {
+      "platform": "weibo",
+      "file": "weibo.json",
+      "count": 10,
+      "note": "含广告、重复标题与缺失热度字段，用于验证过滤与兜底"
+    },
+    {
+      "platform": "douyin",
+      "file": "douyin.json",
+      "count": 10,
+      "note": "含空 word 条目"
+    },
+    {
+      "platform": "bilibili",
+      "file": "bilibili.json",
+      "count": 10,
+      "note": "trending.list 标准结构"
+    },
+    {
+      "platform": "zhihu",
+      "file": "zhihu.json",
+      "count": 8,
+      "note": "含万/亿/裸数字热度，缺失链接时用 id 兜底"
+    },
+    {
+      "platform": "toutiao",
+      "file": "toutiao.json",
+      "count": 10,
+      "note": "data[] 的 Title/Url/HotValue"
+    },
+    {
+      "platform": "baidu",
+      "file": "baidu.json",
+      "count": 9,
+      "note": "嵌套卡片、空分组与单条直挂结构"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>报告中心 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="card">
+        <div class="filters">
+          <div class="field">
+            <label>报告类型</label>
+            <select id="f-type">
+              <option value="daily">日报</option>
+              <option value="weekly">周报</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>监测方案</label>
+            <select id="f-scheme"><option value="">全部方案</option></select>
+          </div>
+          <div class="field">
+            <label>报告日期</label>
+            <input type="date" id="f-date">
+          </div>
+          <button class="btn primary" id="btn-gen">生成报告</button>
+          <button class="btn" id="btn-open">打开 / 打印报告</button>
+          <button class="btn" id="btn-download">下载 HTML</button>
+          <span class="sub muted" id="note"></span>
+        </div>
+      </div>
+
+      <div class="grid cols-4" id="kpis"></div>
+
+      <div class="grid cols-2" style="margin-top:16px">
+        <div class="card">
+          <div class="card-head"><h3>热点关键词</h3></div>
+          <div id="kw" style="padding-top:4px"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>来源分布</h3></div>
+          <table class="tbl" id="src-table"></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>负面信息汇总</h3><div class="spacer"></div><span class="sub" id="neg-note"></span></div>
+        <div id="neg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>敏感信息汇总</h3></div>
+        <div id="sens"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const { api, $, esc, fmtTime, toast, splitList } = YQ;
+  let last = null;
+
+  async function initSchemes() {
+    try { const r = await api('/schemes'); $('#f-scheme').innerHTML = '<option value="">全部方案</option>' + r.items.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join(''); }
+    catch (_) { }
+  }
+
+  function currentQuery() {
+    return { type: $('#f-type').value, scheme: $('#f-scheme').value, date: $('#f-date').value };
+  }
+
+  function kpi(label, value, color) {
+    return `<div class="kpi"><div class="label">${label}</div><div class="value" ${color ? `style="color:${color}"` : ''}>${value}</div></div>`;
+  }
+
+  async function generate() {
+    let d;
+    try { d = await api('/system/reports', { query: currentQuery() }); }
+    catch (e) { toast(e.message, 'err'); return; }
+    last = d;
+    $('#note').textContent = '统计周期：' + d.periodLabel;
+    $('#kpis').innerHTML =
+      kpi('命中信息总量', d.total) +
+      kpi('负面信息', d.bySentiment.negative || 0, '#D93025') +
+      kpi('正面信息', d.bySentiment.positive || 0, '#0F9D58') +
+      kpi('中性信息', d.bySentiment.neutral || 0, '#6B7280');
+
+    $('#kw').innerHTML = d.keywords.length
+      ? d.keywords.map(k => `<span class="tag hit">${esc(k.name)} · ${k.value}</span>`).join('')
+      : '<div class="empty">本期无命中关键词</div>';
+
+    $('#src-table').innerHTML = d.sources.length
+      ? `<thead><tr><th>来源</th><th class="right">条数</th></tr></thead><tbody>` +
+        d.sources.map(s => `<tr><td>${esc(s.name || '未知')}</td><td class="right">${s.value}</td></tr>`).join('') + '</tbody>'
+      : '<tbody><tr><td class="empty">本期无数据</td></tr></tbody>';
+
+    $('#neg-note').textContent = `${d.negatives.length} 条`;
+    $('#neg').innerHTML = d.negatives.length
+      ? `<table class="tbl"><thead><tr><th>标题</th><th>来源</th><th class="right">分值</th><th>命中词</th><th class="nowrap">时间</th></tr></thead><tbody>` +
+        d.negatives.map(a => `<tr>
+          <td class="title-cell">${a.url ? `<a class="lnk" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}</td>
+          <td class="nowrap small">${esc(a.source_name || '')}</td>
+          <td class="right">${a.score.toFixed(2)}</td>
+          <td class="small muted">${esc((a.hits || []).join('、'))}</td>
+          <td class="nowrap muted">${fmtTime(a.published_at)}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">本期无负面信息，态势良好</div>';
+
+    $('#sens').innerHTML = d.sensitive.length
+      ? `<table class="tbl"><thead><tr><th>标题</th><th>来源</th><th class="nowrap">时间</th></tr></thead><tbody>` +
+        d.sensitive.map(a => `<tr>
+          <td class="title-cell">${a.url ? `<a class="lnk" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}</td>
+          <td class="nowrap small">${esc(a.source_name || '')}</td>
+          <td class="nowrap muted">${fmtTime(a.published_at)}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">本期无敏感信息</div>';
+  }
+
+  $('#btn-gen').onclick = generate;
+  $('#f-type').onchange = generate;
+  $('#f-scheme').onchange = generate;
+  $('#f-date').onchange = generate;
+  $('#btn-open').onclick = () => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(currentQuery())) if (v) q.append(k, v);
+    window.open('/api/system/reports/html?' + q.toString(), '_blank');
+  };
+  $('#btn-download').onclick = () => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(currentQuery())) if (v) q.append(k, v);
+    q.append('download', '1');
+    location.href = '/api/system/reports/html?' + q.toString();
+  };
+
+  (async function () {
+    await YQ.shell('reports', '报告中心');
+    await initSchemes();
+    $('#f-date').value = new Date().toISOString().slice(0, 10);
+    await generate();
+  })();
+})();
+</script>
+</body>
+</html>

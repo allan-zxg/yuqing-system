@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账号管理 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<style>
+  .acct-hero{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px;
+  }
+  .acct-stat{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px 18px;box-shadow:var(--shadow);position:relative;overflow:hidden;
+  }
+  .acct-stat .k{font-size:12px;letter-spacing:.14em;color:var(--muted);}
+  .acct-stat .v{font-size:30px;font-weight:700;line-height:1.25;margin-top:6px;}
+  .acct-stat .who{font-size:12px;color:var(--muted);margin-top:2px;}
+  .acct-stat::after{
+    content:"";position:absolute;right:-24px;top:-24px;width:80px;height:80px;border-radius:50%;
+    background:var(--primary-weak);opacity:.7;
+  }
+  .acct-stat.dev::after{background:var(--neg-weak);}
+  .acct-stat.adm::after{background:#EAF1FF;}
+  .acct-stat.usr::after{background:var(--neu-weak);}
+  .acct-stat > *{position:relative;z-index:1;}
+
+  .role-pill{
+    display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:20px;
+    font-size:12px;line-height:1.8;white-space:nowrap;
+  }
+  .role-pill i{width:6px;height:6px;border-radius:50%;background:currentColor;}
+  .role-pill.developer{background:var(--neg-weak);color:var(--seal-deep,#8C2A21);}
+  .role-pill.admin{background:var(--primary-weak);color:var(--primary);}
+  .role-pill.user{background:var(--neu-weak);color:var(--neu);}
+
+  .uname{font-weight:600;color:var(--ink);}
+  .subline{font-size:12px;color:var(--muted);}
+  .state{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;}
+  .state i{width:7px;height:7px;border-radius:50%;}
+  .state.on{color:var(--pos);} .state.on i{background:var(--pos);box-shadow:0 0 0 3px var(--pos-weak);}
+  .state.off{color:var(--muted);} .state.off i{background:#C4C8CE;}
+
+  .rule-note{
+    display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:12px;
+    border-top:1px dashed var(--line);font-size:12px;color:var(--muted);
+  }
+  .rule-note b{color:var(--ink-2);font-weight:600;}
+  .tbl-wrap{overflow-x:auto;}
+  table.tbl td.actions{white-space:nowrap;}
+  table.tbl td.actions .btn{margin-right:6px;}
+  @media (max-width:1000px){ .acct-hero{grid-template-columns:repeat(2,1fr);} }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+
+      <div class="acct-hero">
+        <div class="acct-stat"><div class="k">账号总数</div><div class="v" id="st-total">—</div><div class="who">全部已分配账号</div></div>
+        <div class="acct-stat dev"><div class="k">开发者</div><div class="v" id="st-dev">—</div><div class="who">最高权限</div></div>
+        <div class="acct-stat adm"><div class="k">主管理员</div><div class="v" id="st-adm">—</div><div class="who">分管普通账号</div></div>
+        <div class="acct-stat usr"><div class="k">普通用户</div><div class="v" id="st-usr">—</div><div class="who">查看与监测</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>账号分配</h3>
+          <div class="spacer"></div>
+          <span class="sub" id="me-note"></span>
+          <button class="btn primary sm" id="btn-new">分配新账号</button>
+        </div>
+        <div class="small muted">账号密码由开发者与主管理员统一分配。开发者可分配主管理员与普通用户，主管理员仅可分配普通用户。</div>
+        <div class="rule-note">
+          <div><b>启用</b>：账号可正常登录</div>
+          <div><b>禁用</b>：立即失效并清除会话</div>
+          <div><b>重置密码</b>：下发新密码后需重新登录</div>
+          <div><b>删除</b>：不可恢复，账号记录一并清除</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden">
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="padding-left:22px">账号</th>
+                <th>角色</th>
+                <th>状态</th>
+                <th>创建者</th>
+                <th>创建时间</th>
+                <th>最近登录</th>
+                <th style="padding-right:22px" class="right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty" style="display:none">暂无账号</div>
+      </div>
+
+    </section>
+  </div>
+</div>
+
+<!-- 创建账号 -->
+<div class="mask" id="create-mask" onclick="YQ.closeModal('create')"></div>
+<div class="modal" id="create">
+  <div class="modal-head"><h3>分配新账号</h3><button class="close-x" onclick="YQ.closeModal('create')">×</button></div>
+  <div class="modal-body">
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field">
+        <label>登录账号 *</label>
+        <input type="text" id="c-username" placeholder="3-20 位字母 / 数字 / 下划线" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>显示名称</label>
+        <input type="text" id="c-display" placeholder="如：运营专员">
+      </div>
+    </div>
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field">
+        <label>角色 *</label>
+        <select id="c-role"></select>
+        <div class="hint">角色决定该账号可执行的操作范围</div>
+      </div>
+      <div class="field">
+        <label>初始密码 *</label>
+        <input type="text" id="c-password" placeholder="至少 6 位" autocomplete="new-password">
+      </div>
+    </div>
+    <div class="err" id="c-err" style="color:var(--neg);font-size:13px;min-height:20px"></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn" onclick="YQ.closeModal('create')">取消</button>
+    <button class="btn primary" id="c-submit">创建账号</button>
+  </div>
+</div>
+
+<!-- 重置密码 -->
+<div class="mask" id="pwd-mask" onclick="YQ.closeModal('pwd')"></div>
+<div class="modal" id="pwd" style="width:min(460px,92vw)">
+  <div class="modal-head"><h3>重置密码</h3><button class="close-x" onclick="YQ.closeModal('pwd')">×</button></div>
+  <div class="modal-body">
+    <div class="field">
+      <label>账号</label>
+      <input type="text" id="p-target" disabled>
+    </div>
+    <div class="field">
+      <label>新密码 *</label>
+      <input type="text" id="p-password" placeholder="至少 6 位" autocomplete="new-password">
+      <div class="hint">请将新密码线下告知该账号使用者</div>
+    </div>
+    <div class="err" id="p-err" style="color:var(--neg);font-size:13px;min-height:20px"></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn" onclick="YQ.closeModal('pwd')">取消</button>
+    <button class="btn primary" id="p-submit">确认重置</button>
+  </div>
+</div>
+
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const $ = YQ.$;
+  const ROLE_CN = { developer: '开发者', admin: '主管理员', user: '普通用户' };
+  let state = { users: [], me: null, canCreate: ['user'] };
+
+  /** 与服务端一致的可管理判定 */
+  function canManage(target) {
+    if (!state.me) return false;
+    if (target.id === state.me.id) return false;
+    if (state.me.role === 'developer') return target.role !== 'developer';
+    if (state.me.role === 'admin') return target.role === 'user';
+    return false;
+  }
+
+  async function load() {
+    const data = await YQ.api('/users');
+    state = { users: data.users, me: data.me, canCreate: data.canCreate };
+    render();
+  }
+
+  function render() {
+    const users = state.users;
+    $('#st-total').textContent = users.length;
+    $('#st-dev').textContent = users.filter(u => u.role === 'developer').length;
+    $('#st-adm').textContent = users.filter(u => u.role === 'admin').length;
+    $('#st-usr').textContent = users.filter(u => u.role === 'user').length;
+    $('#me-note').textContent = state.me ? `当前身份：${ROLE_CN[state.me.role] || state.me.role}` : '';
+
+    const tbody = $('#tbody');
+    tbody.innerHTML = users.map(u => {
+      const isSelf = state.me && u.id === state.me.id;
+      const editable = canManage(u);
+      const acts = [];
+      if (isSelf) acts.push('<span class="subline">当前账号</span>');
+      else if (editable) {
+        acts.push(`<button class="btn sm" data-act="pwd" data-id="${u.id}">重置密码</button>`);
+        acts.push(`<button class="btn sm" data-act="toggle" data-id="${u.id}">${u.enabled ? '禁用' : '启用'}</button>`);
+        acts.push(`<button class="btn sm danger" data-act="del" data-id="${u.id}">删除</button>`);
+      } else {
+        acts.push('<span class="subline">无权限</span>');
+      }
+      return `<tr>
+        <td style="padding-left:22px">
+          <div class="uname">${YQ.esc(u.display_name || u.username)}</div>
+          <div class="subline">@${YQ.esc(u.username)}</div>
+        </td>
+        <td><span class="role-pill ${u.role}"><i></i>${YQ.esc(ROLE_CN[u.role] || u.role)}</span></td>
+        <td><span class="state ${u.enabled ? 'on' : 'off'}"><i></i>${u.enabled ? '已启用' : '已禁用'}</span></td>
+        <td class="subline">${YQ.esc(u.created_by || '系统')}</td>
+        <td class="subline">${YQ.fmtTime(u.created_at)}</td>
+        <td class="subline">${u.last_login_at ? YQ.fmtTime(u.last_login_at) : '从未登录'}</td>
+        <td class="actions right" style="padding-right:22px">${acts.join('')}</td>
+      </tr>`;
+    }).join('');
+
+    $('#empty').style.display = users.length ? 'none' : 'block';
+    $('#btn-new').style.display = state.canCreate.length ? '' : 'none';
+  }
+
+  function openCreate() {
+    $('#c-username').value = '';
+    $('#c-display').value = '';
+    $('#c-password').value = '';
+    $('#c-err').textContent = '';
+    const sel = $('#c-role');
+    sel.innerHTML = state.canCreate
+      .map(r => `<option value="${r}">${ROLE_CN[r] || r}</option>`).join('');
+    YQ.openModal('create');
+    setTimeout(() => $('#c-username').focus(), 60);
+  }
+
+  async function submitCreate() {
+    const body = {
+      username: $('#c-username').value.trim(),
+      displayName: $('#c-display').value.trim(),
+      role: $('#c-role').value,
+      password: $('#c-password').value,
+    };
+    $('#c-err').textContent = '';
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(body.username)) {
+      $('#c-err').textContent = '账号需为 3-20 位字母、数字或下划线'; return;
+    }
+    if (body.password.length < 6) { $('#c-err').textContent = '密码至少 6 位'; return; }
+    const btn = $('#c-submit');
+    btn.disabled = true;
+    try {
+      await YQ.api('/users', { method: 'POST', body });
+      YQ.closeModal('create');
+      YQ.toast('账号创建成功', 'ok');
+      await load();
+    } catch (ex) {
+      $('#c-err').textContent = ex.message || '创建失败';
+    } finally { btn.disabled = false; }
+  }
+
+  function openPwd(id) {
+    const u = state.users.find(x => x.id === id);
+    if (!u) return;
+    $('#p-target').value = `${u.display_name || u.username}（@${u.username}）`;
+    $('#p-password').value = '';
+    $('#p-err').textContent = '';
+    $('#p-submit').dataset.id = id;
+    YQ.openModal('pwd');
+    setTimeout(() => $('#p-password').focus(), 60);
+  }
+
+  async function submitPwd() {
+    const id = $('#p-submit').dataset.id;
+    const password = $('#p-password').value;
+    $('#p-err').textContent = '';
+    if (password.length < 6) { $('#p-err').textContent = '密码至少 6 位'; return; }
+    const btn = $('#p-submit');
+    btn.disabled = true;
+    try {
+      await YQ.api(`/users/${id}/password`, { method: 'POST', body: { password } });
+      YQ.closeModal('pwd');
+      YQ.toast('密码已重置', 'ok');
+    } catch (ex) {
+      $('#p-err').textContent = ex.message || '重置失败';
+    } finally { btn.disabled = false; }
+  }
+
+  async function toggleUser(id) {
+    const u = state.users.find(x => x.id === id);
+    if (!u) return;
+    const action = u.enabled ? '禁用' : '启用';
+    if (!confirm(`确认${action}账号「${u.display_name || u.username}」？`)) return;
+    try {
+      await YQ.api(`/users/${id}`, { method: 'PATCH', body: { enabled: !u.enabled } });
+      YQ.toast(`已${action}`, 'ok');
+      await load();
+    } catch (ex) { YQ.toast(ex.message || '操作失败', 'err'); }
+  }
+
+  async function removeUser(id) {
+    const u = state.users.find(x => x.id === id);
+    if (!u) return;
+    if (!confirm(`删除账号「${u.display_name || u.username}」后不可恢复，确认删除？`)) return;
+    try {
+      await YQ.api(`/users/${id}`, { method: 'DELETE' });
+      YQ.toast('账号已删除', 'ok');
+      await load();
+    } catch (ex) { YQ.toast(ex.message || '删除失败', 'err'); }
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const id = Number(b.dataset.id);
+    if (b.dataset.act === 'pwd') openPwd(id);
+    else if (b.dataset.act === 'toggle') toggleUser(id);
+    else if (b.dataset.act === 'del') removeUser(id);
+  });
+
+  $('#btn-new').addEventListener('click', openCreate);
+  $('#c-submit').addEventListener('click', submitCreate);
+  $('#p-submit').addEventListener('click', submitPwd);
+
+  YQ.shell('accounts', '账号管理').then(load).catch(ex => YQ.toast(ex.message || '加载失败', 'err'));
+})();
+</script>
+</body>
+</html>

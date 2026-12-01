@@ -1,0 +1,49 @@
+{
+  "code": 0,
+  "data": {
+    "trending": {
+      "list": [
+        {
+          "show_name": "国产大模型实测对比",
+          "heat_score": 2480000
+        },
+        {
+          "show_name": "期末复习效率提升方法",
+          "heat_score": 1330000
+        },
+        {
+          "show_name": "00后如何看待就业压力",
+          "heat_score": 897000
+        },
+        {
+          "show_name": "高校实验室开放日vlog",
+          "heat_score": 745000
+        },
+        {
+          "show_name": "大学生自制校园导航小程序",
+          "heat_score": 528000
+        },
+        {
+          "show_name": "大学生宿舍健身挑战",
+          "heat_score": 611000
+        },
+        {
+          "show_name": "校园乐队原创歌曲MV",
+          "heat_score": 342000
+        },
+        {
+          "show_name": "江西软件职业技术大学宣传片上线",
+          "heat_score": 386000
+        },
+        {
+          "show_name": "数字人技术科普",
+          "heat_score": 520000
+        },
+        {
+          "show_name": "大学生就业选择观察",
+          "heat_score": 480000
+        }
+      ]
+    }
+  }
+}

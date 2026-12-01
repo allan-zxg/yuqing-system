@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>监测方案 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="card">
+        <div class="card-head">
+          <h3>关键词监测方案</h3>
+          <div class="spacer"></div>
+          <span class="sub" id="quota-note"></span>
+          <button class="btn primary sm" id="btn-new">新建方案</button>
+        </div>
+        <div class="small muted" id="rule-note"></div>
+      </div>
+      <div class="grid cols-2" id="list"></div>
+    </section>
+  </div>
+</div>
+
+<!-- 编辑弹层 -->
+<div class="mask" id="edit-mask" onclick="YQ.closeModal('edit')"></div>
+<div class="modal wide" id="edit">
+  <div class="modal-head"><h3 id="e-head">新建监测方案</h3><button class="close-x" onclick="YQ.closeModal('edit')">×</button></div>
+  <div class="modal-body">
+    <div class="field"><label>方案名称 *</label><input type="text" id="e-name" placeholder="如：本校招生舆情监测"></div>
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field">
+        <label>行业预设</label>
+        <select id="e-industry"><option value="">不使用预设</option></select>
+        <div class="hint" id="e-preset-hint">选择预设后，若未自定义分析词，将自动套用该行业默认分析词组。</div>
+      </div>
+      <div class="field">
+        <label>状态</label>
+        <label class="checkline"><input type="checkbox" id="e-enabled" checked> 启用该方案</label>
+      </div>
+    </div>
+    <div class="field">
+      <label>主体词（人物 / 品牌 / 机构名，多个用逗号分隔）</label>
+      <input type="text" id="e-subject" placeholder="如：江西软件职业技术大学,江软,江西软件">
+      <div class="hint">主体词与「分析词」为「与」关系：同时命中主体词与分析词才算命中该方案。</div>
+    </div>
+    <div class="field">
+      <label>监测关键词（多个用逗号分隔，词间为「或」）</label>
+      <textarea id="e-keywords" rows="4" placeholder="如：招生,录取,学费,宿舍,食堂,校园霸凌"></textarea>
+      <div class="hint">设置后需同时命中主体词与任一监测关键词；留空则不启用关键词过滤。</div>
+    </div>
+    <div class="field">
+      <label>分析词组（组内多个词为「与」，组间为「或」；每行一组）</label>
+      <div id="e-groups"></div>
+      <button class="btn sm" id="e-add-group" type="button">+ 添加词组</button>
+      <div class="hint" id="e-group-hint"></div>
+    </div>
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field">
+        <label>排除词（命中即丢弃）</label>
+        <textarea id="e-excludes" placeholder="多个用逗号分隔"></textarea>
+      </div>
+      <div class="field">
+        <label>歧义词（命中且未命中主体词时丢弃）</label>
+        <textarea id="e-ambiguous" placeholder="多个用逗号分隔"></textarea>
+      </div>
+    </div>
+    <div class="hint small muted" id="e-total"></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn danger" id="e-del" style="margin-right:auto;display:none">删除方案</button>
+    <button class="btn" onclick="YQ.closeModal('edit')">取消</button>
+    <button class="btn primary" id="e-save">保存</button>
+  </div>
+</div>
+
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const { api, $, esc, toast, openModal, closeModal, splitList } = YQ;
+  let META = null, editingId = null;
+
+  function groupRow(val) {
+    const div = document.createElement('div');
+    div.className = 'inline';
+    div.style.marginBottom = '8px';
+    div.innerHTML = `<span class="muted small nowrap" style="width:52px">第 <b class="gi"></b> 组</span>
+      <input type="text" class="g-input" style="flex:1" placeholder="词1,词2（组内为「与」）" value="${esc(val || '')}">
+      <button class="btn sm danger" type="button" data-del>删除</button>`;
+    div.querySelector('[data-del]').onclick = () => { div.remove(); renumber(); updateTotal(); };
+    div.querySelector('.g-input').addEventListener('input', updateTotal);
+    return div;
+  }
+  function renumber() { YQ.$$('#e-groups .gi').forEach((b, i) => b.textContent = i + 1); }
+  function readGroups() { return YQ.$$('#e-groups .g-input').map(i => i.value.trim()).filter(Boolean); }
+  function updateTotal() {
+    const subject = splitList($('#e-subject').value).length;
+    const keywords = splitList($('#e-keywords').value).length;
+    const analysis = readGroups().reduce((n, g) => n + splitList(g).length, 0);
+    const excludes = splitList($('#e-excludes').value).length;
+    const groups = readGroups().length;
+    $('#e-total').innerHTML = `当前：监测关键词 ${keywords} 个（上限 ${META.maxKeywords}）· 分析词 ${groups} 组（上限 ${META.maxGroups}）· 术语合计 ${subject + analysis + excludes} 个（上限 ${META.maxTerms}）`;
+  }
+
+  async function loadList() {
+    let d;
+    try { d = await api('/schemes'); } catch (e) { toast(e.message, 'err'); return; }
+    window.__schemesCache = d.items;
+    $('#quota-note').textContent = `配额：分析词最多 ${META.maxGroups} 组 · 术语合计最多 ${META.maxTerms} 个`;
+    if (!d.items.length) { $('#list').innerHTML = '<div class="empty">暂无监测方案，请点击「新建方案」</div>'; return; }
+    $('#list').innerHTML = d.items.map(s => `
+      <div class="card">
+        <div class="card-head">
+          <h3>${esc(s.name)}</h3>
+          <span class="badge ${s.enabled ? 'blue' : 'neu'}">${s.enabled ? '启用中' : '已停用'}</span>
+          <div class="spacer"></div>
+          <button class="btn sm" data-edit="${s.id}">编辑</button>
+          <button class="btn sm" data-toggle="${s.id}" data-on="${s.enabled ? 1 : 0}">${s.enabled ? '停用' : '启用'}</button>
+        </div>
+        <div style="margin-bottom:8px">
+          ${s.industry ? `<span class="tag">行业：${esc(s.industry)}</span>` : ''}
+          ${(s.subject || []).map(t => `<span class="tag hit">主体·${esc(t)}</span>`).join('')}
+        </div>
+        <div class="small" style="margin-bottom:6px">
+          ${(s.keywords || []).length
+            ? `<b>监测关键词</b>（${s.keywords.length} 个）：` + s.keywords.slice(0, 10).map(t => `<span class="tag">${esc(t)}</span>`).join('')
+              + (s.keywords.length > 10 ? `<span class="muted small"> 等 ${s.keywords.length} 个</span>` : '')
+            : '<span class="muted small">未设置监测关键词</span>'}
+        </div>
+        <div class="small" style="margin-bottom:6px"><b>分析词组</b>（组间或）：</div>
+        <div>${(s.groups || []).length ? s.groups.map(g => `<span class="tag">${esc((g || []).join(' + '))}</span>`).join('') : '<span class="muted small">未设置（将套用行业预设）</span>'}</div>
+        <div class="small" style="margin-top:8px">${(s.excludes || []).length ? '<b>排除词</b>：' + esc(s.excludes.join('、')) : ''}</div>
+        <div class="small">${(s.ambiguous || []).length ? '<b>歧义词</b>：' + esc(s.ambiguous.join('、')) : ''}</div>
+      </div>`).join('');
+  }
+
+  $('#list').addEventListener('click', async function (e) {
+    const b = e.target.closest('[data-edit],[data-toggle]');
+    if (!b) return;
+    if (b.dataset.edit) return openEdit(Number(b.dataset.edit));
+    if (b.dataset.toggle) {
+      try { await api(`/schemes/${b.dataset.toggle}/toggle`, { method: 'POST' }); toast('已切换状态', 'ok'); loadList(); }
+      catch (ex) { toast(ex.message, 'err'); }
+    }
+  });
+
+  function openEdit(id) {
+    editingId = id || null;
+    $('#e-head').textContent = id ? '编辑监测方案' : '新建监测方案';
+    $('#e-del').style.display = id ? '' : 'none';
+    $('#e-groups').innerHTML = '';
+    if (id) {
+      const s = (window.__schemesCache || []).find(x => x.id === id);
+      $('#e-name').value = s.name; $('#e-subject').value = (s.subject || []).join(',');
+      $('#e-keywords').value = (s.keywords || []).join(',');
+      $('#e-industry').value = s.industry || ''; $('#e-enabled').checked = !!s.enabled;
+      (s.groups || []).forEach(g => $('#e-groups').appendChild(groupRow((g || []).join(','))));
+      $('#e-excludes').value = (s.excludes || []).join(','); $('#e-ambiguous').value = (s.ambiguous || []).join(',');
+    } else {
+      $('#e-name').value = ''; $('#e-subject').value = ''; $('#e-keywords').value = ''; $('#e-industry').value = ''; $('#e-enabled').checked = true;
+      $('#e-excludes').value = ''; $('#e-ambiguous').value = '';
+      $('#e-groups').appendChild(groupRow(''));
+    }
+    renumber(); updateTotal();
+    openModal('edit');
+  }
+
+  $('#e-add-group').onclick = () => {
+    if (readGroups().length >= META.maxGroups) return toast(`分析词最多 ${META.maxGroups} 组`, 'err');
+    $('#e-groups').appendChild(groupRow('')); renumber(); updateTotal();
+  };
+  $('#e-subject').addEventListener('input', updateTotal);
+  $('#e-keywords').addEventListener('input', updateTotal);
+  $('#e-excludes').addEventListener('input', updateTotal);
+  $('#e-industry').addEventListener('change', function () {
+    const preset = META.industryPresets[this.value];
+    $('#e-preset-hint').textContent = preset ? '预设分析词：' + preset.join(' + ') : '选择预设后，若未自定义分析词，将自动套用该行业默认分析词组。';
+  });
+
+  $('#e-save').onclick = async function () {
+    const name = $('#e-name').value.trim();
+    if (!name) return toast('请填写方案名称', 'err');
+    const body = {
+      name,
+      subject: splitList($('#e-subject').value),
+      keywords: splitList($('#e-keywords').value),
+      industry: $('#e-industry').value,
+      groups: readGroups(),
+      excludes: splitList($('#e-excludes').value),
+      ambiguous: splitList($('#e-ambiguous').value),
+      enabled: $('#e-enabled').checked,
+    };
+    this.disabled = true;
+    try {
+      if (editingId) await api('/schemes/' + editingId, { method: 'PUT', body });
+      else await api('/schemes', { method: 'POST', body });
+      toast('保存成功', 'ok'); closeModal('edit'); await loadList();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#e-del').onclick = async () => {
+    if (!confirm('确认删除该监测方案？相关统计将不再包含该方案。')) return;
+    try { await api('/schemes/' + editingId, { method: 'DELETE' }); toast('已删除', 'ok'); closeModal('edit'); loadList(); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+  $('#btn-new').onclick = () => openEdit(null);
+
+  (async function () {
+    await YQ.shell('schemes', '监测方案');
+    try { META = await api('/schemes/meta'); } catch (e) { toast(e.message, 'err'); return; }
+    $('#e-industry').innerHTML = '<option value="">不使用预设</option>' + META.industries.map(i => `<option value="${esc(i)}">${esc(i)}</option>`).join('');
+    $('#rule-note').textContent = `${META.rules.subject}；${META.rules.keywords}；${META.rules.groups}；${META.rules.excludes}；${META.rules.ambiguous}`;
+    await loadList();
+  })();
+})();
+</script>
+</body>
+</html>

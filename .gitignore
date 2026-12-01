@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 运行时数据（数据库 / 二维码 / 日志）
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/qq-qrcode.png
+*.log
+server.log
+
+# 系统
+.DS_Store
+Thumbs.db

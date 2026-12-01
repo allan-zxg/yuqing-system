@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>预警中心 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="card">
+        <div class="card-head">
+          <h3>预警规则</h3><div class="spacer"></div>
+          <button class="btn sm" id="btn-evaluate">立即评估</button>
+          <button class="btn sm" id="btn-test-wecom">测试企业微信</button>
+          <button class="btn sm" id="btn-test-mail">测试邮件</button>
+          <button class="btn primary sm" id="btn-new-rule">新建规则</button>
+        </div>
+        <table class="tbl" id="rule-table"></table>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>预警记录</h3><div class="spacer"></div>
+          <select id="alert-filter" style="width:150px">
+            <option value="">全部预警</option>
+            <option value="0">自动预警</option>
+            <option value="1">人工预警</option>
+          </select>
+          <button class="btn sm" id="btn-reload-alerts">刷新</button>
+        </div>
+        <div id="alert-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>推送记录</h3><div class="spacer"></div><span class="sub">企业微信 / 邮箱最近发送结果</span></div>
+        <table class="tbl" id="push-table"></table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 规则编辑 -->
+<div class="mask" id="rule-mask" onclick="YQ.closeModal('rule')"></div>
+<div class="modal" id="rule">
+  <div class="modal-head"><h3 id="r-head">新建预警规则</h3><button class="close-x" onclick="YQ.closeModal('rule')">×</button></div>
+  <div class="modal-body">
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field">
+        <label>关联监测方案 *</label>
+        <select id="r-scheme"></select>
+      </div>
+      <div class="field">
+        <label>预警级别</label>
+        <select id="r-level"><option>高</option><option selected>中</option><option>低</option></select>
+      </div>
+    </div>
+    <div class="field">
+      <label>触发情感</label>
+      <div class="checkline">
+        <label><input type="checkbox" class="r-sent" value="negative" checked> 负面</label>
+        <label><input type="checkbox" class="r-sent" value="neutral"> 中性</label>
+        <label><input type="checkbox" class="r-sent" value="positive"> 正面</label>
+      </div>
+    </div>
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field">
+        <label>评估频率</label>
+        <select id="r-freq">
+          <option value="realtime">实时（每 5 分钟）</option>
+          <option value="hourly">每小时</option>
+          <option value="daily">每日汇总</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>触发阈值（同一窗口内达到 N 条才预警）</label>
+        <input type="number" id="r-threshold" min="1" value="1">
+      </div>
+    </div>
+    <div class="field">
+      <label>媒体类型过滤（留空表示不限）</label>
+      <input type="text" id="r-media" placeholder="如：新闻,微信,微博（逗号分隔）">
+    </div>
+    <div class="field">
+      <label>邮件收件人（逗号分隔）</label>
+      <input type="text" id="r-emails" placeholder="name@example.com, team@example.com">
+    </div>
+    <div class="field">
+      <label>企业微信 Webhook（留空则使用系统设置中的默认地址）</label>
+      <input type="text" id="r-webhook" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...">
+    </div>
+    <label class="checkline"><input type="checkbox" id="r-enabled" checked> 启用该规则</label>
+  </div>
+  <div class="modal-foot">
+    <button class="btn danger" id="r-del" style="margin-right:auto;display:none">删除规则</button>
+    <button class="btn" onclick="YQ.closeModal('rule')">取消</button>
+    <button class="btn primary" id="r-save">保存</button>
+  </div>
+</div>
+
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const { api, $, $$, esc, fmtTime, toast, openModal, closeModal, splitList } = YQ;
+  const LV = { '高': 'danger', '中': 'warn', '低': 'neu' };
+  let schemes = [], editingId = null, ruleCache = [];
+
+  async function initSchemes() {
+    try { const r = await api('/schemes'); schemes = r.items; } catch (_) { schemes = []; }
+    $('#r-scheme').innerHTML = schemes.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  }
+  const schemeName = id => (schemes.find(s => String(s.id) === String(id)) || {}).name || (id ? '方案#' + id : '全网');
+
+  async function loadRules() {
+    let d;
+    try { d = await api('/alerts/rules'); } catch (e) { toast(e.message, 'err'); return; }
+    ruleCache = d.items;
+    if (!d.items.length) { $('#rule-table').innerHTML = '<tbody><tr><td class="empty">暂无预警规则，请点击「新建规则」</td></tr></tbody>'; return; }
+    $('#rule-table').innerHTML = `<thead><tr><th>关联方案</th><th>级别</th><th>触发情感</th><th>频率</th><th>阈值</th><th>推送对象</th><th>状态</th><th>操作</th></tr></thead><tbody>` +
+      d.items.map(r => {
+        const emails = (r.recipients || []).filter(x => x.channel === 'email').map(x => x.target);
+        const hooks = (r.recipients || []).filter(x => x.channel === 'wecom').length;
+        return `<tr>
+          <td>${esc(schemeName(r.scheme_id))}</td>
+          <td><span class="badge ${LV[r.level] || 'neu'}">${esc(r.level)}</span></td>
+          <td>${r.sentiments.map(s => ({ negative: '负面', positive: '正面', neutral: '中性' }[s] || s)).join('、')}</td>
+          <td>${{ realtime: '实时', hourly: '每小时', daily: '每日' }[r.frequency] || r.frequency}</td>
+          <td>${r.threshold}</td>
+          <td class="small">${emails.length ? esc(emails.join('、')) : '默认收件人'}${hooks ? ' · 企微×' + hooks : ''}</td>
+          <td><span class="dot ${r.enabled ? 'on' : 'off'}"></span> ${r.enabled ? '启用' : '停用'}</td>
+          <td class="nowrap"><button class="btn sm" data-edit="${r.id}">编辑</button>
+            <button class="btn sm" data-del="${r.id}">删除</button></td></tr>`;
+      }).join('') + '</tbody>';
+  }
+
+  $('#rule-table').addEventListener('click', async function (e) {
+    const b = e.target.closest('[data-edit],[data-del]');
+    if (!b) return;
+    if (b.dataset.edit) return openRule(Number(b.dataset.edit));
+    if (b.dataset.del) {
+      if (!confirm('确认删除该预警规则？')) return;
+      try { await api('/alerts/rules/' + b.dataset.del, { method: 'DELETE' }); toast('已删除', 'ok'); loadRules(); }
+      catch (ex) { toast(ex.message, 'err'); }
+    }
+  });
+
+  function openRule(id) {
+    editingId = id || null;
+    $('#r-head').textContent = id ? '编辑预警规则' : '新建预警规则';
+    $('#r-del').style.display = id ? '' : 'none';
+    const r = id ? ruleCache.find(x => x.id === id) : null;
+    $('#r-scheme').value = r ? r.scheme_id : (schemes[0] ? schemes[0].id : '');
+    $('#r-level').value = r ? r.level : '中';
+    $$('.r-sent').forEach(c => c.checked = r ? r.sentiments.includes(c.value) : c.value === 'negative');
+    $('#r-freq').value = r ? r.frequency : 'realtime';
+    $('#r-threshold').value = r ? r.threshold : 1;
+    $('#r-media').value = r ? (r.media_types || []).join(',') : '';
+    $('#r-emails').value = r ? (r.recipients || []).filter(x => x.channel === 'email').map(x => x.target).join(',') : '';
+    $('#r-webhook').value = r ? ((r.recipients || []).find(x => x.channel === 'wecom') || {}).target || '' : '';
+    $('#r-enabled').checked = r ? r.enabled : true;
+    openModal('rule');
+  }
+
+  $('#r-save').onclick = async function () {
+    const scheme_id = $('#r-scheme').value;
+    if (!scheme_id) return toast('请先创建监测方案', 'err');
+    const sentiments = $$('.r-sent').filter(c => c.checked).map(c => c.value);
+    if (!sentiments.length) return toast('请至少选择一种触发情感', 'err');
+    const recipients = splitList($('#r-emails').value).map(t => ({ channel: 'email', target: t }));
+    const hook = $('#r-webhook').value.trim();
+    if (hook) recipients.push({ channel: 'wecom', target: hook, name: '规则指定群' });
+    const body = {
+      scheme_id: Number(scheme_id), level: $('#r-level').value, sentiments,
+      media_types: splitList($('#r-media').value), frequency: $('#r-freq').value,
+      threshold: Number($('#r-threshold').value) || 1, recipients, enabled: $('#r-enabled').checked,
+    };
+    this.disabled = true;
+    try {
+      if (editingId) await api('/alerts/rules/' + editingId, { method: 'PUT', body });
+      else await api('/alerts/rules', { method: 'POST', body });
+      toast('保存成功', 'ok'); closeModal('rule'); loadRules();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+  $('#r-del').onclick = async () => {
+    if (!confirm('确认删除该预警规则？')) return;
+    try { await api('/alerts/rules/' + editingId, { method: 'DELETE' }); toast('已删除', 'ok'); closeModal('rule'); loadRules(); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+  $('#btn-new-rule').onclick = () => openRule(null);
+
+  async function loadAlerts() {
+    let d;
+    try { d = await api('/alerts', { query: { manual: $('#alert-filter').value, limit: 100 } }); }
+    catch (e) { toast(e.message, 'err'); return; }
+    if (!d.items.length) { $('#alert-list').innerHTML = '<div class="empty">暂无预警记录</div>'; return; }
+    $('#alert-list').innerHTML = `<table class="tbl"><thead><tr><th>标题</th><th>级别</th><th>类型</th><th>情感</th><th>触发时间</th><th>命中词</th></tr></thead><tbody>` +
+      d.items.map(a => `<tr>
+        <td class="title-cell">${a.url ? `<a class="lnk" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}</td>
+        <td><span class="badge ${LV[a.level] || 'neu'}">${esc(a.level || '中')}</span></td>
+        <td>${a.manual ? '<span class="badge blue">人工</span>' : '<span class="badge neu">自动</span>'}</td>
+        <td class="small">${({ negative: '负面', positive: '正面', neutral: '中性' }[a.sentiment]) || a.sentiment}</td>
+        <td class="nowrap muted">${fmtTime(a.created_at)}</td>
+        <td class="small muted">${esc(a.reason || '')}</td></tr>`).join('') + '</tbody></table>';
+  }
+
+  async function loadPushes() {
+    let d;
+    try { d = await api('/alerts/pushes', { query: { limit: 40 } }); } catch (_) { return; }
+    if (!d.items.length) { $('#push-table').innerHTML = '<tbody><tr><td class="empty">暂无推送记录</td></tr></tbody>'; return; }
+    $('#push-table').innerHTML = `<thead><tr><th>时间</th><th>通道</th><th>目标</th><th>状态</th><th>说明</th></tr></thead><tbody>` +
+      d.items.map(p => `<tr>
+        <td class="nowrap muted">${fmtTime(p.created_at)}</td>
+        <td>${p.channel === 'wecom' ? '企业微信' : '邮箱'}</td>
+        <td class="small">${esc(p.target || '')}</td>
+        <td>${p.status === 'success' ? '<span class="badge pos">成功</span>' : '<span class="badge neg">失败</span>'}</td>
+        <td class="small muted">${esc(p.error || '')}</td></tr>`).join('') + '</tbody>';
+  }
+
+  $('#alert-filter').onchange = loadAlerts;
+  $('#btn-reload-alerts').onclick = () => { loadAlerts(); loadPushes(); };
+
+  $('#btn-evaluate').onclick = async function () {
+    this.disabled = true; this.textContent = '评估中…';
+    try {
+      const r = await api('/alerts/evaluate', { method: 'POST' });
+      toast(`评估完成，新增预警 ${r.created} 条`, 'ok');
+      loadAlerts(); loadPushes();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false; this.textContent = '立即评估';
+  };
+  $('#btn-test-wecom').onclick = async function () {
+    this.disabled = true;
+    try { const r = await api('/alerts/test-wecom', { method: 'POST', body: {} }); toast(r.ok ? '企业微信测试消息已发送' : '失败：' + r.error, r.ok ? 'ok' : 'err'); loadPushes(); }
+    catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+  $('#btn-test-mail').onclick = async function () {
+    this.disabled = true;
+    try { const r = await api('/alerts/test-mail', { method: 'POST', body: {} }); toast(r.ok ? `测试邮件已发送至 ${r.count} 个收件人` : '失败：' + r.error, r.ok ? 'ok' : 'err'); loadPushes(); }
+    catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  (async function () {
+    await YQ.shell('alerts', '预警中心');
+    await initSchemes();
+    await loadRules(); await loadAlerts(); await loadPushes();
+  })();
+})();
+</script>
+</body>
+</html>

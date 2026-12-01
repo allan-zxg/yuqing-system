@@ -1,0 +1,26 @@
+{
+  "name": "yuqing-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "舆情监控系统 - 关键词精准监控、情感分析、预警推送（企业微信/邮箱）",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "fetch": "node scripts/fetch-once.js",
+    "seed": "node scripts/seed.js",
+    "seed:school-keywords": "node scripts/seed-school-keywords.js",
+    "backfill:severity": "node scripts/backfill-severity.js",
+    "mock:hot": "node scripts/gen-hot-mock.js",
+    "test": "node --test test/match.test.js test/sentiment.test.js test/hotSources.test.js test/gen-hot-mock.test.js test/school-keywords.test.js test/severity.test.js test/websearch.test.js test/mediacrawler.test.js test/groupchat.test.js test/mediacrawler-sidecar.test.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "echarts": "^5.5.1",
+    "express": "^4.21.2",
+    "iconv-lite": "^0.6.3",
+    "icqq": "^0.6.10",
+    "nodemailer": "^6.9.16",
+    "rss-parser": "^3.13.0"
+  }
+}

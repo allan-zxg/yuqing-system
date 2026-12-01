@@ -1,0 +1,63 @@
+{
+  "data": [
+    {
+      "target": {
+        "title": "神舟二十四号载人飞船发射取得圆满成功",
+        "url": "https://api.zhihu.com/questions/2108654680351797564",
+        "id": 2108654680351797500
+      },
+      "detail_text": "1479 万热度"
+    },
+    {
+      "target": {
+        "title": "2026届毕业生就业形势分析",
+        "url": "https://api.zhihu.com/questions/2001",
+        "id": 2001
+      },
+      "detail_text": "1.2 亿热度"
+    },
+    {
+      "target": {
+        "title": "江西软件职业技术大学怎么样",
+        "id": 2002
+      },
+      "detail_text": "368 热度"
+    },
+    {
+      "target": {
+        "title": "如何评价高校开设人工智能通识课",
+        "url": "https://api.zhihu.com/questions/2003",
+        "id": 2003
+      },
+      "detail_text": "96.4 万热度"
+    },
+    {
+      "target": {
+        "title": "大学生该不该提前实习",
+        "id": 2004
+      },
+      "detail_text": "152 万热度"
+    },
+    {
+      "target": {
+        "title": "为什么越来越多学生选择职业教育",
+        "id": 2005
+      },
+      "detail_text": "73.6 万热度"
+    },
+    {
+      "target": {
+        "title": "校园舆情应该如何应对",
+        "id": 2006
+      },
+      "detail_text": "28.5 万热度"
+    },
+    {
+      "target": {
+        "title": "大学生每月生活费多少合适",
+        "id": 2007
+      },
+      "detail_text": "124 万热度"
+    }
+  ]
+}

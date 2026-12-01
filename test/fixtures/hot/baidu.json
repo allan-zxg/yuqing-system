@@ -1,0 +1,60 @@
+{
+  "data": {
+    "cards": [
+      {
+        "content": [
+          {
+            "content": [
+              {
+                "word": "培养更多高技能人才和大国工匠",
+                "url": "https://m.baidu.com/s?word=a",
+                "isTop": true
+              },
+              {
+                "word": "高校开设人工智能通识课",
+                "url": "https://m.baidu.com/s?word=b"
+              },
+              {
+                "word": "毕业生就业帮扶政策加码",
+                "url": "https://m.baidu.com/s?word=c"
+              },
+              {
+                "word": "职业教育法修订引关注",
+                "url": "https://m.baidu.com/s?word=d"
+              },
+              {
+                "word": "校园安全专项整治启动",
+                "url": "https://m.baidu.com/s?word=e"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "content": [
+          {
+            "content": [
+              {
+                "word": "数字技能人才培养提速",
+                "url": "https://m.baidu.com/s?word=f"
+              },
+              {
+                "word": "大学生创新创业大赛启动",
+                "url": "https://m.baidu.com/s?word=g"
+              },
+              {
+                "word": "高校食堂食品安全检查",
+                "url": "https://m.baidu.com/s?word=h"
+              }
+            ]
+          },
+          {},
+          {
+            "word": "单条直挂热搜",
+            "url": "https://m.baidu.com/s?word=i"
+          }
+        ]
+      }
+    ]
+  }
+}

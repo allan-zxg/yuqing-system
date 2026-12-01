@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舆情分析 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="card">
+        <div class="filters">
+          <div class="field">
+            <label>分析范围</label>
+            <select id="f-days">
+              <option value="1">近 24 小时</option>
+              <option value="3">近 3 天</option>
+              <option value="7">近 7 天</option>
+              <option value="30">近 30 天</option>
+              <option value="60">近 60 天</option>
+              <option value="90" selected>近 90 天</option>
+              <option value="180">近 180 天</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>观测平台</label>
+            <select id="f-platforms">
+              <option value="douyin,xiaohongshu" selected>抖音 + 小红书（主）</option>
+              <option value="douyin">仅抖音</option>
+              <option value="xiaohongshu">仅小红书</option>
+              <option value="">全部平台</option>
+            </select>
+          </div>
+          <button class="btn primary" id="btn-refresh">刷新分析</button>
+          <span class="sub muted" id="note"></span>
+        </div>
+      </div>
+
+      <div class="grid cols-4">
+        <div class="kpi neg clickable" data-sev="critical" title="点击查看严重舆情明细"><div class="label">严重舆情</div><div class="value" id="sev-critical">0</div><div class="foot">需立即处置并通知管理员</div></div>
+        <div class="kpi clickable" data-sev="high" title="点击查看一般严重舆情明细"><div class="label">一般严重</div><div class="value" id="sev-high">0</div><div class="foot">投诉、避雷、退费维权类</div></div>
+        <div class="kpi clickable" data-sev="normal" title="点击查看一般舆情明细"><div class="label">一般舆情</div><div class="value" id="sev-normal">0</div><div class="foot">日常吐槽与中性讨论</div></div>
+        <div class="kpi accent"><div class="label">多平台内容总量</div><div class="value" id="sev-total">0</div><div class="foot">小红书 / 抖音 / 微博等</div></div>
+      </div>
+
+      <div class="card" id="plt-card">
+        <div class="card-head">
+          <h3>多平台舆情内容</h3><div class="spacer"></div>
+          <span class="sub muted" id="plt-note"></span>
+          <a class="lnk" href="/settings.html">通知设置</a>
+          <button class="btn sm" id="plt-reset">重置筛选</button>
+        </div>
+        <div id="plt-list"></div>
+      </div>
+
+      <div class="grid cols-3">
+        <div class="card"><div class="card-head"><h3>情感分布（平台内容）</h3></div><div class="chart sm" id="chart-sent"></div></div>
+        <div class="card"><div class="card-head"><h3>平台分布（抖音 / 小红书为主）</h3></div><div class="chart sm" id="chart-platform"></div></div>
+        <div class="card"><div class="card-head"><h3>舆情等级分布</h3></div><div class="chart sm" id="chart-sev"></div></div>
+      </div>
+
+      <div class="grid cols-2">
+        <div class="card"><div class="card-head"><h3>观点聚合（全网命中词）</h3></div><div class="chart sm" id="chart-cluster"></div></div>
+        <div class="card"><div class="card-head"><h3>媒体来源分布（全网）</h3></div><div class="chart sm" id="chart-media"></div></div>
+      </div>
+
+      <div class="grid cols-2">
+        <div class="card">
+          <div class="card-head"><h3>热点关键词排行</h3></div>
+          <table class="tbl" id="kw-table"></table>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>负面信息明细</h3></div>
+          <div id="neg-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>情感词库（判准闭环）</h3><div class="spacer"></div>
+          <span class="sub" id="lex-stats"></span>
+        </div>
+        <div class="inline" style="margin-bottom:12px">
+          <input type="text" id="lx-term" style="max-width:220px" placeholder="词条，如：退费">
+          <select id="lx-polarity" style="width:130px">
+            <option value="-1">负面</option>
+            <option value="1">正面</option>
+            <option value="0">敏感词</option>
+          </select>
+          <button class="btn primary sm" id="lx-add">加入词库</button>
+        </div>
+        <table class="tbl" id="lex-table"></table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/assets/echarts.min.js"></script>
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const { api, $, esc, rel, toast, chart } = YQ;
+
+  const PLATFORM_LABEL = { weibo: '微博', douyin: '抖音', xiaohongshu: '小红书', bilibili: 'B站', zhihu: '知乎', toutiao: '头条', wechat: '微信' };
+  const PLATFORM_ORDER = ['douyin', 'xiaohongshu', 'weibo', 'wechat', 'bilibili', 'zhihu', 'toutiao'];
+  const SENT_LABEL = { positive: '正面', neutral: '中性', negative: '负面' };
+  const SEV_LABEL = { critical: '严重', high: '一般严重', normal: '一般舆情' };
+
+  let active = {};
+
+  function sinceIso() {
+    const days = Number($('#f-days').value) || 90;
+    return new Date(Date.now() - days * 864e5).toISOString();
+  }
+  function platformsValue() { return $('#f-platforms').value; }
+
+  function filterLabel() {
+    const parts = [];
+    if (active.severity) parts.push(`等级：${SEV_LABEL[active.severity] || active.severity}`);
+    if (active.sentiment) parts.push(`情感：${SENT_LABEL[active.sentiment] || active.sentiment}`);
+    if (active.platform) parts.push(`平台：${PLATFORM_LABEL[active.platform] || active.platform}`);
+    if (active.keyword) parts.push(`关键词：${active.keyword}`);
+    return parts.length ? parts.join(' · ') : '本校关键词优先 · 抖音/小红书优先';
+  }
+
+  function locationCell(it) {
+    if (!it.location_name && it.latitude == null) return '<span class="muted">未标注</span>';
+    const name = it.location_name ? esc(it.location_name) : '查看地图';
+    if (it.latitude != null && it.longitude != null) {
+      const url = `https://uri.amap.com/marker?position=${it.longitude},${it.latitude}&name=${encodeURIComponent(it.location_name || '舆情定位')}`;
+      return `<a class="lnk" href="${url}" target="_blank" rel="noopener">${name}</a>`;
+    }
+    const url = `https://uri.amap.com/search?keyword=${encodeURIComponent(it.location_name || '')}`;
+    return `<a class="lnk" href="${url}" target="_blank" rel="noopener">${name}</a>`;
+  }
+
+  function bindChart(id, option, onClick) {
+    const inst = chart(id, option);
+    if (!inst) return;
+    inst.off('click');
+    if (onClick) inst.on('click', onClick);
+  }
+
+  function renderSent(ov) {
+    const b = ov.bySentiment || {};
+    bindChart('chart-sent', {
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      series: [{ type: 'pie', radius: ['46%', '70%'], center: ['50%', '44%'], cursor: 'pointer',
+        label: { formatter: '{b}\n{c}' },
+        data: [
+          { name: '正面', key: 'positive', value: b.positive || 0, itemStyle: { color: '#0F9D58' } },
+          { name: '中性', key: 'neutral', value: b.neutral || 0, itemStyle: { color: '#6B7280' } },
+          { name: '负面', key: 'negative', value: b.negative || 0, itemStyle: { color: '#D93025' } },
+        ] }],
+    }, p => { if (p.data && p.data.value) filterContent({ sentiment: p.data.key }); });
+  }
+
+  function renderPlatform(ov) {
+    const rows = (ov.byPlatform || []).slice().sort((a, b) => {
+      const ia = PLATFORM_ORDER.indexOf(a.platform);
+      const ib = PLATFORM_ORDER.indexOf(b.platform);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || b.c - a.c;
+    });
+    const data = rows.map(r => ({ name: PLATFORM_LABEL[r.platform] || r.platform, key: r.platform, value: r.c }));
+    bindChart('chart-platform', {
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      series: [{ type: 'pie', radius: '62%', center: ['50%', '44%'], cursor: 'pointer',
+        label: { formatter: '{b} {c}' },
+        data: data.length ? data : [{ name: '暂无', value: 0 }] }],
+    }, p => { if (p.data && p.data.value) filterContent({ platform: p.data.key }); });
+  }
+
+  function renderSev(ov) {
+    const b = ov.bySeverity || {};
+    bindChart('chart-sev', {
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      series: [{ type: 'pie', radius: '62%', center: ['50%', '44%'], cursor: 'pointer',
+        label: { formatter: '{b} {c}' },
+        data: [
+          { name: '严重', key: 'critical', value: b.critical || 0, itemStyle: { color: '#D93025' } },
+          { name: '一般严重', key: 'high', value: b.high || 0, itemStyle: { color: '#F5A623' } },
+          { name: '一般舆情', key: 'normal', value: b.normal || 0, itemStyle: { color: '#6B7280' } },
+        ] }],
+    }, p => { if (p.data && p.data.value) filterContent({ severity: p.data.key }); });
+  }
+
+  async function loadStats() {
+    let ov;
+    try {
+      ov = await api('/platform/overview', { query: { since: sinceIso(), platforms: platformsValue() } });
+    } catch (e) { toast(e.message, 'err'); return; }
+    const b = ov.bySeverity || {};
+    $('#sev-critical').textContent = b.critical || 0;
+    $('#sev-high').textContent = b.high || 0;
+    $('#sev-normal').textContent = b.normal || 0;
+    $('#sev-total').textContent = ov.total || 0;
+    $('#note').textContent = `近 ${$('#f-days').value} 天 · 共 ${ov.total} 条多平台内容`;
+    renderSent(ov);
+    renderPlatform(ov);
+    renderSev(ov);
+  }
+
+  async function loadContent() {
+    const params = { since: sinceIso(), limit: 60 };
+    const platforms = platformsValue();
+    if (active.platform) params.platform = active.platform;
+    else if (platforms) params.platforms = platforms;
+    if (active.severity) params.severity = active.severity;
+    if (active.sentiment) params.sentiment = active.sentiment;
+    if (active.keyword) params.keyword = active.keyword;
+
+    let d;
+    try { d = await api('/platform', { query: params }); }
+    catch (e) { toast(e.message, 'err'); return; }
+
+    $('#plt-note').textContent = `${filterLabel()} · 共 ${d.total} 条`;
+    $('#plt-list').innerHTML = d.items.length
+      ? `<table class="tbl"><thead><tr><th>内容</th><th>平台</th><th>位置</th><th>等级</th><th>时间</th></tr></thead><tbody>` +
+        d.items.map(it => `<tr>
+          <td class="title-cell">${it.post_url ? `<a class="lnk" href="${esc(it.post_url)}" target="_blank" rel="noopener">${esc(it.title || it.content || '')}</a>` : esc(it.title || it.content || '')}</td>
+          <td class="nowrap small">${esc(PLATFORM_LABEL[it.platform] || it.platform)}</td>
+          <td class="nowrap small">${locationCell(it)}</td>
+          <td class="nowrap"><span class="badge ${it.severity === 'critical' ? 'danger' : it.severity === 'high' ? 'warn' : 'neu'}">${esc(it.severity_label || SEV_LABEL[it.severity] || '')}</span></td>
+          <td class="nowrap muted">${rel(it.published_at)}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">该范围与筛选条件下暂无内容</div>';
+  }
+
+  function filterContent(patch) {
+    active = { ...active, ...patch };
+    loadContent();
+    const card = $('#plt-card');
+    if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function loadArticles() {
+    const hours = (Number($('#f-days').value) || 90) * 24;
+    let d;
+    try { d = await api('/system/overview', { query: { hours } }); }
+    catch (e) { toast(e.message, 'err'); return; }
+
+    const cluster = chart('chart-cluster', {
+      grid: { left: 90, right: 24, top: 16, bottom: 16, containLabel: true },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'value', minInterval: 1 },
+      yAxis: { type: 'category', data: d.opinionClusters.map(c => c.topic).reverse() },
+      series: [{ type: 'bar', barWidth: 13, cursor: 'pointer', data: d.opinionClusters.map(c => c.count).reverse(), itemStyle: { color: '#7C4DFF', borderRadius: [0, 4, 4, 0] } }],
+    });
+    if (cluster) {
+      cluster.off('click');
+      cluster.on('click', p => { if (p.name) filterContent({ keyword: p.name }); });
+    }
+
+    chart('chart-media', {
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      series: [{ type: 'pie', radius: '62%', center: ['50%', '44%'], label: { formatter: '{b} {c}' },
+        data: d.mediaDistribution.length ? d.mediaDistribution : [{ name: '暂无', value: 0 }] }],
+    });
+
+    $('#kw-table').innerHTML = d.topKeywords.length
+      ? `<thead><tr><th>关键词</th><th class="right">命中次数</th></tr></thead><tbody>` +
+        d.topKeywords.map(k => `<tr data-kw="${esc(k.name)}" style="cursor:pointer" title="点击查看相关内容"><td>${esc(k.name)}</td><td class="right"><b>${k.value}</b></td></tr>`).join('') + '</tbody>'
+      : '<tbody><tr><td class="empty">暂无数据</td></tr></tbody>';
+
+    $('#neg-list').innerHTML = d.topNegative.length
+      ? `<table class="tbl"><thead><tr><th>标题</th><th>来源</th><th>时间</th><th class="right">分值</th></tr></thead><tbody>` +
+        d.topNegative.map(n => `<tr>
+          <td class="title-cell">${n.url ? `<a class="lnk" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)}</td>
+          <td class="nowrap small">${esc(n.source_name || '')}</td>
+          <td class="nowrap muted">${rel(n.published_at)}</td>
+          <td class="right">${n.score.toFixed(2)}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">该范围内无负面信息</div>';
+
+    const s = d.lexStats;
+    $('#lex-stats').textContent = `正面词 ${s.positive} · 负面词 ${s.negative} · 程度词 ${s.degree} · 敏感词 ${s.sensitive}`;
+  }
+
+  async function loadAll() {
+    await Promise.all([loadStats(), loadArticles()]);
+    await loadContent();
+  }
+
+  async function loadLexicon() {
+    let d;
+    try { d = await api('/system/lexicon'); } catch (_) { return; }
+    $('#lex-table').innerHTML = d.items.length
+      ? `<thead><tr><th>词条</th><th>类型</th><th class="right">极性</th></tr></thead><tbody>` +
+        d.items.map(t => `<tr>
+          <td>${esc(t.term)}</td>
+          <td>${t.kind === 'sensitive' ? '<span class="badge danger">敏感词</span>' : '<span class="badge blue">情感词</span>'}</td>
+          <td class="right">${t.polarity > 0 ? '<span class="badge pos">正面</span>' : t.polarity < 0 ? '<span class="badge neg">负面</span>' : '<span class="badge neu">中性</span>'}</td>
+        </tr>`).join('') + '</tbody>'
+      : '<tbody><tr><td class="empty">暂无自定义词条。可在信息详情中更正情感，或在上方手动添加。</td></tr></tbody>';
+  }
+
+  $('#lx-add').onclick = async function () {
+    const term = $('#lx-term').value.trim();
+    if (!term) return toast('请填写词条', 'err');
+    const p = $('#lx-polarity').value;
+    this.disabled = true;
+    try {
+      await api('/system/lexicon', { method: 'POST', body: { term, polarity: Number(p), kind: p === '0' ? 'sensitive' : 'sentiment' } });
+      toast('已加入词库', 'ok'); $('#lx-term').value = ''; loadAll();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#plt-reset').onclick = function () {
+    active = {};
+    loadContent();
+  };
+
+  $('#kw-table').addEventListener('click', function (e) {
+    const tr = e.target.closest('tr[data-kw]');
+    if (tr) filterContent({ keyword: tr.dataset.kw });
+  });
+
+  document.querySelectorAll('.kpi[data-sev]').forEach(function (el) {
+    el.addEventListener('click', function () { filterContent({ severity: el.dataset.sev }); });
+  });
+
+  $('#btn-refresh').onclick = loadAll;
+  $('#f-days').onchange = function () { active = {}; loadAll(); };
+  $('#f-platforms').onchange = function () { active = {}; loadAll(); };
+
+  (async function () {
+    await YQ.shell('analysis', '舆情分析');
+    await loadAll();
+    await loadLexicon();
+  })();
+})();
+</script>
+</body>
+</html>

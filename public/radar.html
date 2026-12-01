@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>热点雷达 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<style>
+  .radar-hero{
+    position:relative;border-radius:var(--radius);overflow:hidden;margin-bottom:16px;
+    background:radial-gradient(1200px 400px at 85% 20%, #24344C 0%, #121A28 55%, #0C121C 100%);
+    color:#E8EEF7;padding:26px 30px;border:1px solid #1C2A3D;box-shadow:var(--shadow);
+  }
+  .radar-hero::before{
+    content:"";position:absolute;right:-90px;top:-120px;width:420px;height:420px;border-radius:50%;
+    border:1px solid rgba(120,190,255,.18);
+    background:repeating-radial-gradient(circle, rgba(120,190,255,.16) 0 1px, transparent 1px 46px);
+  }
+  .radar-hero::after{
+    content:"";position:absolute;right:-90px;top:-120px;width:420px;height:420px;border-radius:50%;
+    background:conic-gradient(from 0deg, rgba(90,170,255,.35), transparent 32%);
+    animation:sweep 5.5s linear infinite;mask-image:radial-gradient(circle, #000 0 55%, transparent 72%);
+  }
+  @keyframes sweep{to{transform:rotate(360deg);}}
+  .radar-hero .tag{font-size:11px;letter-spacing:.4em;color:#7FA8D8;}
+  .radar-hero h1{font-family:var(--serif,serif);font-size:32px;letter-spacing:.16em;margin:8px 0 6px;}
+  .radar-hero p{margin:0;font-size:13px;color:#9FB4CC;line-height:1.9;max-width:44em;}
+  .hero-tools{position:absolute;right:26px;bottom:22px;display:flex;align-items:center;gap:12px;z-index:2;}
+  .hero-tools .stamp{font-size:12px;color:#8FA6C0;text-align:right;line-height:1.7;}
+  .hero-tools .btn{background:rgba(255,255,255,.08);color:#DCE9F8;border-color:rgba(255,255,255,.2);}
+  .hero-tools .btn:hover{background:rgba(255,255,255,.16);}
+
+  .radar-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px;}
+  .rk{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px 18px;}
+  .rk .k{font-size:12px;color:var(--muted);letter-spacing:.08em;}
+  .rk .v{font-size:28px;font-weight:700;margin-top:4px;}
+  .rk .s{font-size:11.5px;color:var(--muted);margin-top:2px;}
+
+  .radar-tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;}
+  .rtab{
+    display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:20px;
+    border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:13px;color:var(--ink);
+    transition:.2s;
+  }
+  .rtab:hover{border-color:var(--primary);color:var(--primary);}
+  .rtab.active{background:var(--primary);border-color:var(--primary);color:#fff;}
+  .rtab b{font-weight:600;}
+  .rtab .n{opacity:.7;font-size:11.5px;}
+  .rtab .dot{width:7px;height:7px;border-radius:50%;background:var(--seal,#B23A2E);}
+  .radar-search{display:flex;gap:8px;align-items:center;margin-left:auto;}
+  .radar-search input{
+    border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;width:220px;
+    background:var(--surface);outline:none;
+  }
+  .radar-search input:focus{border-color:var(--primary);}
+
+  .radar-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.85fr);gap:16px;align-items:start;}
+  .hot-list{display:flex;flex-direction:column;gap:8px;}
+  .hot-item{
+    display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;
+    background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:13px 16px;
+    transition:transform .18s, box-shadow .18s, border-color .18s;
+  }
+  .hot-item:hover{transform:translateX(3px);border-color:#C9D6E8;box-shadow:0 6px 18px -10px rgba(30,50,80,.3);}
+  .rank{
+    width:38px;height:38px;border-radius:9px;display:grid;place-items:center;
+    font-weight:700;font-size:16px;background:#F1F4F8;color:#7A8798;font-family:var(--serif,serif);
+  }
+  .rank.r1{background:linear-gradient(145deg,#B23A2E,#8C2A21);color:#fff;}
+  .rank.r2{background:linear-gradient(145deg,#C98A2E,#A96F1C);color:#fff;}
+  .rank.r3{background:linear-gradient(145deg,#5B7F9E,#44657F);color:#fff;}
+  .hot-title{font-size:14.5px;font-weight:600;color:var(--ink);line-height:1.55;}
+  .hot-title a{color:inherit;text-decoration:none;}
+  .hot-title a:hover{color:var(--primary);}
+  .hot-meta{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:5px;font-size:11.5px;color:var(--muted);}
+  .hot-meta .plat{padding:1px 8px;border-radius:10px;background:#EEF3F9;color:#4A6B8A;}
+  .hot-meta .src{padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;}
+  .hot-meta .src.live{background:#E6F4EC;color:#2E7D5B;}
+  .hot-meta .src.demo{background:#FBF3E0;color:#A9761C;}
+  .hot-meta .src.local{background:#EEF1F6;color:#5C6B7C;}
+  .hot-meta .hit{padding:1px 8px;border-radius:10px;background:#FBECE8;color:var(--seal,#B23A2E);font-weight:600;}
+  .hot-meta .src{padding:1px 7px;border-radius:10px;font-size:10.5px;font-weight:600;}
+  .src.live{background:#E8F6EE;color:#1F7A4D;}
+  .src.demo{background:#FFF3E0;color:#B4690E;}
+  .src.local{background:#EEF1F6;color:#5C6B7C;}
+  .rtab .src{font-size:10px;padding:1px 6px;border-radius:9px;background:rgba(0,0,0,.06);color:#6B7A8C;}
+  .rtab.active .src{background:rgba(255,255,255,.22);color:#fff;}
+  .source-bar{
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);
+    margin:-2px 0 12px;padding:8px 12px;border:1px dashed var(--line);border-radius:8px;background:var(--surface);
+  }
+  .source-bar .ok{color:#1F7A4D;font-weight:600;}
+  .source-bar .warn{color:#B4690E;font-weight:600;}
+  .hot-right{text-align:right;}
+  .heat{font-size:13px;font-weight:700;color:#33506E;font-variant-numeric:tabular-nums;}
+  .trend{font-size:11.5px;margin-top:3px;}
+  .trend.new{color:var(--seal,#B23A2E);font-weight:700;}
+  .trend.up{color:var(--pos);}
+  .trend.down{color:var(--muted);}
+  .trend.flat{color:#A7B0BC;}
+  .hot-empty{padding:40px;text-align:center;color:var(--muted);font-size:13px;background:var(--surface);border:1px dashed var(--line);border-radius:10px;}
+
+  .radar-side .card{margin-bottom:14px;}
+  .side-hits{display:flex;flex-direction:column;gap:10px;}
+  .side-hit .sh-top{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;}
+  .side-hit .sh-top b{font-weight:600;}
+  .side-hit .sh-top span{color:var(--muted);}
+  .side-hit .sh-bar{height:5px;background:#EDF1F6;border-radius:3px;overflow:hidden;}
+  .side-hit .sh-bar i{display:block;height:100%;background:linear-gradient(90deg,#5B8DBF,#2E5C88);border-radius:3px;}
+  .kw-cloud{display:flex;flex-wrap:wrap;gap:7px;}
+  .kw-chip{
+    padding:3px 10px;border-radius:13px;background:#F3F6FA;color:#4C6478;font-size:12px;cursor:pointer;
+    border:1px solid transparent;transition:.18s;
+  }
+  .kw-chip:hover{border-color:var(--primary);color:var(--primary);}
+  .kw-chip b{color:#2E5C88;margin-left:3px;font-weight:600;}
+
+  @media (max-width:1080px){
+    .radar-main{grid-template-columns:1fr;}
+    .radar-kpis{grid-template-columns:repeat(2,1fr);}
+  }
+  @media (max-width:640px){
+    .radar-hero{padding:22px;}
+    .hero-tools{position:static;margin-top:18px;justify-content:space-between;}
+    .radar-search{margin-left:0;width:100%;}
+    .radar-search input{flex:1;width:auto;}
+    .hot-item{grid-template-columns:36px minmax(0,1fr);}
+    .hot-right{grid-column:2;text-align:left;display:flex;gap:12px;align-items:baseline;}
+    .trend{margin-top:0;}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="radar-hero">
+        <div class="tag">MULTI-PLATFORM HOT LIST</div>
+        <h1>热点雷达</h1>
+        <p>实时聚合微博、抖音、B站、知乎、今日头条、百度公开热榜，自动命中监测方案关键词，洞察热点与校园舆情的关联。</p>
+        <div id="source-note" style="margin-top:10px;font-size:11.5px;color:#7F97B3;letter-spacing:.04em">正在读取实时榜单…</div>
+        <div class="hero-tools">
+          <div class="stamp">最近快照<br><b id="snap-at">—</b><br><span id="src-sum" style="font-size:11px"></span></div>
+          <button class="btn sm" id="btn-refresh">刷新快照</button>
+        </div>
+      </div>
+
+      <div class="radar-kpis">
+        <div class="rk"><div class="k">热榜条目</div><div class="v" id="k-total">—</div><div class="s">最新一轮快照</div></div>
+        <div class="rk"><div class="k">覆盖平台</div><div class="v" id="k-plat">—</div><div class="s">多平台聚合</div></div>
+        <div class="rk"><div class="k">命中方案条目</div><div class="v" id="k-hit">—</div><div class="s">与监测关键词关联</div></div>
+        <div class="rk"><div class="k">新上榜</div><div class="v" id="k-new">—</div><div class="s">相较上一快照</div></div>
+      </div>
+
+      <div class="radar-tabs" id="tabs"></div>
+
+      <div class="radar-main">
+        <div class="card" style="padding:16px">
+          <div class="card-head" style="margin-bottom:12px">
+            <h3 style="margin:0;font-size:15px">热榜榜单</h3>
+            <span class="sub" id="list-note" style="margin-left:10px"></span>
+            <div class="spacer"></div>
+            <div class="radar-search">
+              <input id="kw" type="search" placeholder="按关键词过滤热榜…">
+            </div>
+          </div>
+          <div class="hot-list" id="hot-list"></div>
+        </div>
+
+        <div class="radar-side">
+          <div class="card">
+            <div class="card-head"><h3>24 小时热度</h3><div class="spacer"></div><span class="sub">快照热度总和</span></div>
+            <div id="chart-trend" style="height:190px"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>平台分布</h3><div class="spacer"></div><span class="sub">条目数</span></div>
+            <div id="chart-plat" style="height:210px"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>命中方案</h3><div class="spacer"></div><span class="sub">条目数</span></div>
+            <div class="side-hits" id="scheme-hits"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>热搜关键词</h3><div class="spacer"></div><span class="sub">点击筛选</span></div>
+            <div class="kw-cloud" id="kw-cloud"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/assets/echarts.min.js"></script>
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const $ = YQ.$;
+  const state = { platform: '', keyword: '', data: null, loading: false };
+  const PLAT_ICON = { weibo: '微', douyin: '抖', bilibili: 'B', zhihu: '知', toutiao: '头', baidu: '百', xiaohongshu: '红', wechat: '信' };
+  let trendChart = null, platChart = null;
+
+  function fmtHeat(n) {
+    n = Number(n) || 0;
+    return n >= 10000 ? (n / 10000).toFixed(1) + 'w' : String(n);
+  }
+  function qs() {
+    const p = [];
+    if (state.platform) p.push('platform=' + encodeURIComponent(state.platform));
+    if (state.keyword) p.push('keyword=' + encodeURIComponent(state.keyword));
+    return p.length ? '?' + p.join('&') : '';
+  }
+
+  async function load() {
+    if (state.loading) return;
+    state.loading = true;
+    try {
+      const d = await YQ.api('/hot' + qs());
+      state.data = d;
+      render(d);
+    } catch (ex) {
+      YQ.toast(ex.message || '热榜加载失败', 'err');
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function render(d) {
+    $('#snap-at').textContent = d.snapshotAt ? new Date(d.snapshotAt).toLocaleString('zh-CN', { hour12: false }) : '—';
+    const srcs = d.sources || [];
+    const ok = srcs.filter(s => s.ok).length;
+    const failed = srcs.filter(s => !s.ok);
+    $('#source-note').textContent = `实时榜单接口 · ${ok}/${srcs.length || 6} 平台正常`
+      + (failed.length ? ` · 失败：${failed.map(s => s.name + '(' + s.error + ')').join('、')}（已回退演示数据）` : '')
+      + ' · 默认每 30 分钟刷新';
+    $('#src-sum').textContent = `实时 ${d.liveCount || 0} · 演示 ${d.demoCount || 0}`
+      + (d.localCount ? ` · 本地 ${d.localCount}` : '');
+    const hitCount = d.items.filter(x => (x.matched_schemes || []).length).length;
+    const newCount = d.items.filter(x => x.trend === 'new').length;
+    $('#k-total').textContent = d.total;
+    $('#k-plat').textContent = d.platforms.filter(p => p.count > 0).length + ' / ' + d.platforms.length;
+    $('#k-hit').textContent = hitCount;
+    $('#k-new').textContent = newCount;
+    $('#list-note').textContent = (state.platform ? '' : '全部平台 · ') + d.filtered + ' 条';
+
+    renderTabs(d);
+    renderList(d);
+    renderHits(d);
+    renderCloud(d);
+    renderCharts(d);
+  }
+
+  function renderTabs(d) {
+    const all = `<div class="rtab ${state.platform === '' ? 'active' : ''}" data-p="">全部 <span class="n">${d.total}</span></div>`;
+    const tabs = d.platforms.map(p => {
+      const color = p.source === 'live' ? '#2E7D5B' : p.source === 'mixed' ? '#5B8DBF' : p.source === 'demo' ? '#C9A227' : '#C9D2DC';
+      return `<div class="rtab ${state.platform === p.key ? 'active' : ''}" data-p="${p.key}" title="${p.source === 'demo' ? '演示数据（接口不可用）' : p.source === 'live' ? '实时数据' : p.source === 'off' ? '暂无数据' : '混合来源'}">
+        <span class="dot" style="background:${color}"></span>${YQ.esc(p.name)}
+        <span class="n">${p.count}</span>
+      </div>`;
+    }).join('');
+    $('#tabs').innerHTML = all + tabs;
+  }
+
+  function renderList(d) {
+    if (!d.items.length) {
+      $('#hot-list').innerHTML = '<div class="hot-empty">当前筛选条件下暂无热榜条目</div>';
+      return;
+    }
+    const rows = d.items.slice().sort((a, b) => {
+      if (state.platform) return a.rank - b.rank;
+      if (b.heat !== a.heat) return b.heat - a.heat;
+      return a.platform.localeCompare(b.platform) || a.rank - b.rank;
+    }).slice(0, 120);
+    $('#hot-list').innerHTML = rows.map(it => {
+      const cls = it.rank === 1 ? 'r1' : it.rank === 2 ? 'r2' : it.rank === 3 ? 'r3' : '';
+      const trend = it.trend === 'new' ? '<span class="trend new">NEW</span>'
+        : it.trend === 'up' ? `<span class="trend up">↑ ${Math.abs(it.rank_delta)}</span>`
+        : it.trend === 'down' ? `<span class="trend down">↓ ${Math.abs(it.rank_delta)}</span>`
+        : '<span class="trend flat">—</span>';
+      const hits = (it.matched_schemes || []).map(s => `<span class="hit">命中 · ${YQ.esc(s)}</span>`).join('');
+      const src = it.source === 'demo' ? '<span class="src demo">演示</span>'
+        : it.source === 'local' ? '<span class="src local">本地</span>'
+        : '<span class="src live">实时</span>';
+      const title = it.url
+        ? `<a href="${YQ.esc(it.url)}" target="_blank" rel="noopener">${YQ.esc(it.title)}</a>`
+        : YQ.esc(it.title);
+      return `<div class="hot-item">
+        <div class="rank ${cls}">${it.rank}</div>
+        <div>
+          <div class="hot-title">${title}</div>
+          <div class="hot-meta">
+            <span class="plat">${YQ.esc(it.platformName || PLAT_ICON[it.platform] || it.platform)}</span>
+            ${src}
+            ${hits}
+            <span>热度 ${fmtHeat(it.heat)}</span>
+          </div>
+        </div>
+        <div class="hot-right">${trend}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderHits(d) {
+    const max = Math.max(1, ...d.schemeHits.map(x => x.count));
+    $('#scheme-hits').innerHTML = d.schemeHits.length ? d.schemeHits.map(x => `
+      <div class="side-hit">
+        <div class="sh-top"><b>${YQ.esc(x.name)}</b><span>${x.count} 条</span></div>
+        <div class="sh-bar"><i style="width:${Math.round(x.count / max * 100)}%"></i></div>
+      </div>`).join('') : '<div class="sub">暂无命中，试试在监测方案中添加关键词</div>';
+  }
+
+  function renderCloud(d) {
+    $('#kw-cloud').innerHTML = d.keywordHits.length
+      ? d.keywordHits.map(k => `<span class="kw-chip" data-kw="${YQ.esc(k.name)}">${YQ.esc(k.name)}<b>${k.count}</b></span>`).join('')
+      : '<div class="sub">暂无关键词统计</div>';
+  }
+
+  function renderCharts(d) {
+    if (trendChart) trendChart.dispose();
+    trendChart = echarts.init(document.getElementById('chart-trend'));
+    const trend = d.trend || [];
+    trendChart.setOption({
+      grid: { left: 8, right: 10, top: 16, bottom: 6, containLabel: true },
+      tooltip: { trigger: 'axis', formatter: p => `${p[0].axisValue}<br/>热度 ${fmtHeat(p[0].value)}` },
+      xAxis: {
+        type: 'category', boundaryGap: false,
+        data: trend.map(x => String(x.snapshot_at).slice(11, 16)),
+        axisLine: { lineStyle: { color: '#DCE3EC' } }, axisLabel: { color: '#8A97A8', fontSize: 10 },
+      },
+      yAxis: {
+        type: 'value', splitLine: { lineStyle: { color: '#EEF2F7' } },
+        axisLabel: { color: '#8A97A8', fontSize: 10, formatter: v => fmtHeat(v) },
+      },
+      series: [{
+        type: 'line', smooth: true, symbol: 'none', data: trend.map(x => x.heat),
+        lineStyle: { width: 2, color: '#2E5C88' },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: 'rgba(46,92,136,.28)' }, { offset: 1, color: 'rgba(46,92,136,.02)' },
+        ]) },
+      }],
+    });
+
+    if (platChart) platChart.dispose();
+    platChart = echarts.init(document.getElementById('chart-plat'));
+    const ps = d.platforms.filter(p => p.count > 0);
+    platChart.setOption({
+      grid: { left: 8, right: 24, top: 6, bottom: 6, containLabel: true },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'value', splitLine: { lineStyle: { color: '#EEF2F7' } }, axisLabel: { color: '#8A97A8', fontSize: 10 } },
+      yAxis: { type: 'category', data: ps.map(p => p.name), axisLine: { lineStyle: { color: '#DCE3EC' } }, axisLabel: { color: '#5C6B7C', fontSize: 11 } },
+      series: [{
+        type: 'bar', data: ps.map(p => p.count), barWidth: 10,
+        itemStyle: {
+          borderRadius: [0, 5, 5, 0],
+          color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+            { offset: 0, color: '#7FA8D8' }, { offset: 1, color: '#2E5C88' },
+          ]),
+        },
+      }],
+    });
+  }
+
+  let kwTimer = null;
+  document.addEventListener('click', e => {
+    const tab = e.target.closest('.rtab');
+    if (tab) { state.platform = tab.dataset.p; load(); return; }
+    const chip = e.target.closest('.kw-chip');
+    if (chip) { state.keyword = chip.dataset.kw; $('#kw').value = state.keyword; load(); }
+  });
+  $('#kw').addEventListener('input', e => {
+    clearTimeout(kwTimer);
+    kwTimer = setTimeout(() => { state.keyword = e.target.value.trim(); load(); }, 300);
+  });
+  $('#btn-refresh').addEventListener('click', async () => {
+    const b = $('#btn-refresh');
+    b.disabled = true; b.textContent = '刷新中…';
+    try {
+      const r = await YQ.api('/hot/refresh', { method: 'POST' });
+      YQ.toast(`快照已更新：实时 ${r.liveCount || 0} 条${r.demoCount ? ` · 演示 ${r.demoCount} 条` : ''}`, 'ok');
+      await load();
+    } catch (ex) {
+      YQ.toast(ex.message || '刷新失败', 'err');
+    } finally { b.disabled = false; b.textContent = '刷新快照'; }
+  });
+
+  window.addEventListener('resize', () => {
+    if (trendChart) trendChart.resize();
+    if (platChart) platChart.resize();
+  });
+
+  YQ.shell('radar', '热点雷达').then(load).catch(ex => YQ.toast(ex.message || '加载失败', 'err'));
+})();
+</script>
+</body>
+</html>

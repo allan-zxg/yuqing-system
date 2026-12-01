@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>总览 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="grid cols-4" id="kpis"></div>
+
+      <div class="grid cols-2" style="margin-top:16px">
+        <div class="card">
+          <div class="card-head"><h3>情感趋势（近 24 小时）</h3><div class="spacer"></div><span class="sub" id="trend-note"></span></div>
+          <div class="chart" id="chart-trend"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>媒体类型分布</h3></div>
+          <div class="chart" id="chart-media"></div>
+        </div>
+      </div>
+
+      <div class="grid cols-2">
+        <div class="card">
+          <div class="card-head"><h3>数据源分布</h3></div>
+          <div class="chart" id="chart-source"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>高频命中关键词</h3></div>
+          <div id="keywords" style="padding-top:6px"></div>
+        </div>
+      </div>
+
+      <div class="grid cols-2">
+        <div class="card">
+          <div class="card-head"><h3>负面信息榜</h3><div class="spacer"></div><a class="btn sm" href="/monitor.html">进入监控</a></div>
+          <div id="neg-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>最新预警</h3><div class="spacer"></div><a class="btn sm" href="/alerts.html">预警中心</a></div>
+          <div id="alert-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>数据采集</h3><div class="spacer"></div>
+          <span class="sub" id="crawl-note"></span>
+          <button class="btn primary sm" id="btn-crawl">立即抓取</button>
+        </div>
+        <div class="small muted">系统每 15 分钟自动抓取一次公开新闻源；点击「立即抓取」可手动触发。首次运行需等待数据积累。</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/assets/echarts.min.js"></script>
+<script src="/assets/app.js"></script>
+<script>
+(async function () {
+  const { api, $, esc, fmtTime, rel, toast, chart, sentMeta } = YQ;
+  await YQ.shell('dashboard', '总览');
+
+  let trendChart = null, mediaChart = null, sourceChart = null;
+
+  function kpiCard(cls, label, value, foot, href) {
+    const tag = href ? 'a' : 'div';
+    const attrs = href ? ` href="${href}" style="display:block;color:inherit;text-decoration:none"` : '';
+    return `<${tag} class="kpi ${cls}${href ? ' clickable' : ''}"${attrs}><div class="label">${label}</div><div class="value">${value}</div><div class="foot">${foot || ''}</div></${tag}>`;
+  }
+
+  async function load() {
+    let d;
+    try { d = await api('/system/overview', { query: { hours: 24 } }); }
+    catch (e) { toast(e.message, 'err'); return; }
+
+    const o = d.overview;
+    $('#kpis').innerHTML =
+      kpiCard('accent', '监测信息总量', o.total, '近 24 小时命中方案的信息', '/monitor.html?since=24') +
+      kpiCard('neg', '负面信息', o.bySentiment.negative, `正面 ${o.bySentiment.positive} · 中性 ${o.bySentiment.neutral}`, '/monitor.html?sentiment=negative&since=24') +
+      kpiCard('', '敏感信息', o.sensitiveCount, '命中敏感词库', '/monitor.html?sensitive=1&since=24') +
+      kpiCard('', '累计预警', o.alertCount, `启用方案 ${o.schemeCount} · 数据源 ${o.sourceCount}`, '/alerts.html');
+
+    const buckets = d.trend.map(t => t.bucket.slice(11) + ':00');
+    trendChart = chart('chart-trend', {
+      legend: { data: ['正面', '中性', '负面'], right: 0, top: 0 },
+      xAxis: { type: 'category', data: buckets, boundaryGap: false },
+      yAxis: { type: 'value', minInterval: 1 },
+      series: [
+        { name: '正面', type: 'line', smooth: true, data: d.trend.map(t => t.positive), itemStyle: { color: '#0F9D58' }, areaStyle: { opacity: .08 } },
+        { name: '中性', type: 'line', smooth: true, data: d.trend.map(t => t.neutral), itemStyle: { color: '#6B7280' } },
+        { name: '负面', type: 'line', smooth: true, data: d.trend.map(t => t.negative), itemStyle: { color: '#D93025' }, areaStyle: { opacity: .08 } },
+      ],
+    });
+
+    mediaChart = chart('chart-media', {
+      tooltip: { trigger: 'item' },
+      legend: { orient: 'vertical', right: 0, top: 'center' },
+      series: [{ type: 'pie', radius: ['42%', '68%'], center: ['40%', '50%'],
+        label: { formatter: '{b} {c}' },
+        data: d.mediaDistribution.length ? d.mediaDistribution : [{ name: '暂无数据', value: 0 }] }],
+    });
+
+    sourceChart = chart('chart-source', {
+      grid: { left: 90, right: 24, top: 16, bottom: 16, containLabel: true },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'value', minInterval: 1 },
+      yAxis: { type: 'category', data: d.sourceDistribution.map(s => s.name).reverse() },
+      series: [{ type: 'bar', data: d.sourceDistribution.map(s => s.value).reverse(), barWidth: 14, itemStyle: { color: '#0B5FFF', borderRadius: [0, 4, 4, 0] } }],
+    });
+
+    $('#keywords').innerHTML = d.topKeywords.length
+      ? d.topKeywords.map(k => `<span class="tag hit">${esc(k.name)} <b>${k.value}</b></span>`).join('')
+      : '<div class="empty">暂无命中关键词</div>';
+
+    $('#neg-list').innerHTML = d.topNegative.length
+      ? `<table class="tbl"><thead><tr><th>标题</th><th>来源</th><th>时间</th><th>倾向</th></tr></thead><tbody>` +
+        d.topNegative.map(n => `<tr>
+          <td class="title-cell"><a class="lnk" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a></td>
+          <td class="nowrap">${esc(n.source_name)}</td>
+          <td class="nowrap muted">${rel(n.published_at)}</td>
+          <td>${n.score.toFixed(2)}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">近期无负面信息，态势良好</div>';
+
+    const ALV = { '高': 'danger', '中': 'warn', '低': 'neu' };
+    $('#alert-list').innerHTML = d.alertRecent.length
+      ? `<table class="tbl"><thead><tr><th>预警</th><th>级别</th><th>时间</th></tr></thead><tbody>` +
+        d.alertRecent.map(a => `<tr>
+          <td class="title-cell"><a class="lnk" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a></td>
+          <td><span class="badge ${ALV[a.level] || 'neu'}">${esc(a.level || '中')}</span></td>
+          <td class="nowrap muted">${fmtTime(a.created_at)}</td></tr>`).join('') + '</tbody></table>'
+      : '<div class="empty">暂无预警记录</div>';
+
+    $('#crawl-note').textContent = '更新于 ' + fmtTime(new Date().toISOString());
+  }
+
+  $('#btn-crawl').onclick = async function () {
+    this.disabled = true; this.textContent = '抓取中…';
+    try {
+      const r = await api('/sources/crawl', { method: 'POST', body: { detail: true } });
+      toast(`抓取完成，新增 ${r.inserted || 0} 条`, 'ok');
+      await load();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false; this.textContent = '立即抓取';
+  };
+
+  await load();
+  setInterval(load, 30000);
+})();
+</script>
+</body>
+</html>

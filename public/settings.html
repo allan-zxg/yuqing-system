@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>系统设置 · 舆情监控系统</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="content">
+      <div class="grid cols-2">
+        <div class="card">
+          <div class="card-head"><h3>多渠道推送</h3></div>
+          <div class="field">
+            <label>飞书群机器人 Webhook</label>
+            <input type="text" id="s-feishu" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
+          </div>
+          <div class="field">
+            <label>钉钉群机器人 Webhook</label>
+            <input type="text" id="s-dingtalk" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+          </div>
+          <div class="field">
+            <label>企业微信群机器人 Webhook</label>
+            <input type="text" id="s-wecom" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...">
+            <div class="hint">预警生成后会同时推送到已配置的渠道。可先点「测试」验证连通性，再点下方「保存设置」。</div>
+          </div>
+          <div class="field">
+            <label>短信网关地址（通用 HTTP Webhook）</label>
+            <input type="text" id="s-sms-webhook" placeholder="https://your-sms-gateway.example.com/send">
+          </div>
+          <div class="grid cols-2" style="gap:12px">
+            <div class="field"><label>接收手机号</label><input type="text" id="s-sms-to" placeholder="13800000000"></div>
+            <div class="field"><label>网关 Token（可选）</label><input type="password" id="s-sms-token" placeholder="留空表示不修改"></div>
+          </div>
+          <div class="hint">严重舆情将调用短信网关，POST JSON：<code>{ to, content }</code>；Token 以 Bearer 头传递。</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn sm" data-test="feishu">测试飞书</button>
+            <button class="btn sm" data-test="dingtalk">测试钉钉</button>
+            <button class="btn sm" data-test="wecom">测试企业微信</button>
+            <button class="btn sm" data-test="sms">测试短信</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>邮件推送（SMTP）</h3></div>
+          <div class="grid cols-2" style="gap:12px">
+            <div class="field"><label>SMTP 服务器</label><input type="text" id="s-host" placeholder="smtp.exmail.qq.com"></div>
+            <div class="field"><label>端口</label><input type="number" id="s-port" placeholder="465"></div>
+          </div>
+          <div class="field">
+            <label>加密方式</label>
+            <select id="s-secure"><option value="true">SSL（465）</option><option value="false">STARTTLS（587）</option></select>
+          </div>
+          <div class="grid cols-2" style="gap:12px">
+            <div class="field"><label>发件账号</label><input type="text" id="s-user" placeholder="alert@example.com"></div>
+            <div class="field"><label>授权码 / 密码</label><input type="password" id="s-pass" placeholder="留空表示不修改"></div>
+          </div>
+          <div class="grid cols-2" style="gap:12px">
+            <div class="field"><label>发件人显示</label><input type="text" id="s-from" placeholder="舆情监控系统"></div>
+            <div class="field"><label>默认收件人</label><input type="text" id="s-to" placeholder="team@example.com,leader@example.com"></div>
+          </div>
+          <button class="btn sm" id="test-mail">发送测试邮件</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>采集与调度</h3></div>
+        <div class="grid cols-2" style="gap:14px">
+          <div class="field"><label>抓取间隔（分钟）</label><input type="number" id="s-crawl" min="5" value="15"></div>
+          <div class="field"><label>预警评估间隔（分钟）</label><input type="number" id="s-eval" min="1" value="5"></div>
+          <div class="field"><label>热榜快照间隔（分钟）</label><input type="number" id="s-hot" min="5" value="30"></div>
+          <div class="field"><label>严重舆情提醒间隔（分钟）</label><input type="number" id="s-severe" min="1" value="2"></div>
+          <div class="field">
+            <label>严重舆情自动提醒</label>
+            <select id="s-severe-alert"><option value="true">开启（邮件 / 短信 / 企业微信）</option><option value="false">关闭</option></select>
+          </div>
+          <div class="field">
+            <label>每日报告</label>
+            <select id="s-daily"><option value="true">开启（每日 08:00 生成）</option><option value="false">关闭</option></select>
+          </div>
+        </div>
+        <button class="btn primary" id="save-settings">保存设置</button>
+        <span class="sub muted" id="save-note" style="margin-left:10px"></span>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>历史舆情全网检索</h3><div class="spacer"></div>
+          <span class="sub muted" id="web-note"></span>
+        </div>
+        <div class="grid cols-2" style="gap:12px">
+          <div class="field"><label>SearXNG 地址</label><input type="text" id="s-searx" placeholder="http://127.0.0.1:8080"></div>
+          <div class="field"><label>检索站点</label><input type="text" id="s-web-sites" placeholder="xiaohongshu.com,douyin.com,weibo.com,tieba.baidu.com"></div>
+          <div class="field"><label>每次最多检索词</label><input type="number" id="s-web-max" min="1" max="60" value="20"></div>
+          <div class="field"><label>每个检索词翻页</label><input type="number" id="s-web-pages" min="1" max="5" value="2"></div>
+          <div class="field">
+            <label>时间范围</label>
+            <select id="s-web-range">
+              <option value="">不限（回溯历史）</option>
+              <option value="year">近一年</option>
+              <option value="month">近一月</option>
+              <option value="week">近一周</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>定时检索</label>
+            <select id="s-web-enabled"><option value="true">开启</option><option value="false">关闭</option></select>
+          </div>
+          <div class="field"><label>检索间隔（分钟）</label><input type="number" id="s-web-interval" min="10" value="60"></div>
+        </div>
+        <div class="hint">按“学校主体词 + site:平台”检索历史网页，结果自动标记为“严格命中”或“待研判”。SearXNG 需开启 JSON 输出。</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn sm" id="save-web">保存检索设置</button>
+          <button class="btn primary sm" id="run-web">立即检索历史舆情</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>群聊监控（QQ / 微信群）</h3><div class="spacer"></div>
+          <span class="sub muted" id="gc-note">命中学校主体 + 监测词即入库并触发预警</span>
+        </div>
+        <div class="grid cols-2" style="gap:14px">
+          <div>
+            <h4 style="margin:2px 0 8px">QQ 群（icqq 协议）</h4>
+            <div class="field"><label>启用</label><select id="s-qq-enabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
+            <div class="field"><label>QQ 号</label><input type="text" id="s-qq-uin" placeholder="123456789"></div>
+            <div class="field"><label>登录密码（留空=扫码）</label><input type="password" id="s-qq-password" placeholder="留空表示扫码登录"></div>
+            <div class="field"><label>监控群号（逗号分隔，留空=全部）</label><input type="text" id="s-qq-groups" placeholder="111,222,333"></div>
+            <div class="field"><label>要求消息含学校主体</label>
+              <select id="s-qq-require-subject"><option value="true">是（默认）</option><option value="false">否（学校专属群，仅监测词也纳入）</option></select>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn primary sm" id="gc-save-qq">保存并启动 QQ</button>
+              <button class="btn sm" id="gc-qq-stop">停止</button>
+              <button class="btn sm" id="gc-qq-qr">查看二维码</button>
+            </div>
+            <div id="qq-qr-box" style="margin-top:8px"></div>
+          </div>
+          <div>
+            <h4 style="margin:2px 0 8px">微信群（Webhook / 企业微信回调）</h4>
+            <div class="field"><label>启用</label><select id="s-wx-enabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
+            <div class="field"><label>转发 Webhook 鉴权 Token（可选）</label><input type="text" id="s-gc-token" placeholder="留空则不鉴权"></div>
+            <div class="field"><label>监控群标识（逗号分隔，留空=全部）</label><input type="text" id="s-wx-groups" placeholder="wx1,wx2"></div>
+            <div class="field"><label>要求消息含学校主体</label>
+              <select id="s-wx-require-subject"><option value="true">是（默认）</option><option value="false">否（学校专属群）</option></select>
+            </div>
+            <div class="hint small muted">转发入口 <code>POST /api/groupchat/incoming</code>（公开）；企业微信回调 <code>/api/groupchat/wecom</code></div>
+            <details style="margin-top:6px"><summary>企业微信回调配置（可选）</summary>
+              <div class="field"><label>企业微信 CorpID</label><input type="text" id="s-wecom-corp" placeholder="ww..."></div>
+              <div class="field"><label>回调 Token</label><input type="text" id="s-wecom-cb-token"></div>
+              <div class="field"><label>EncodingAESKey</label><input type="text" id="s-wecom-aes" placeholder="43 位字符串"></div>
+            </details>
+            <div style="margin-top:8px"><button class="btn sm" id="gc-save-wx">保存微信设置</button></div>
+          </div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input type="text" id="gc-test-text" style="flex:1;min-width:240px" placeholder="输入一条群消息测试匹配与入库…" value="江软退费一直拖，大家避雷别来">
+          <button class="btn sm primary" id="gc-test">测试入库</button>
+          <span class="sub muted" id="gc-test-result"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>数据源管理</h3><div class="spacer"></div>
+          <button class="btn sm" id="btn-crawl">立即抓取</button>
+          <button class="btn primary sm" id="btn-add-src">添加数据源</button>
+        </div>
+        <table class="tbl" id="src-table"></table>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>账号安全</h3></div>
+        <div class="grid cols-3" style="gap:14px">
+          <div class="field"><label>原密码</label><input type="password" id="p-old"></div>
+          <div class="field"><label>新密码（至少 6 位）</label><input type="password" id="p-new"></div>
+          <div class="field"><label>确认新密码</label><input type="password" id="p-new2"></div>
+        </div>
+        <button class="btn primary" id="btn-pass">修改密码</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 添加数据源 -->
+<div class="mask" id="src-mask" onclick="YQ.closeModal('src')"></div>
+<div class="modal" id="src">
+  <div class="modal-head"><h3>添加数据源</h3><button class="close-x" onclick="YQ.closeModal('src')">×</button></div>
+  <div class="modal-body">
+    <div class="field"><label>名称 *</label><input type="text" id="n-name" placeholder="如：中新网·教育"></div>
+    <div class="field"><label>RSS / Atom 地址 *</label><input type="text" id="n-url" placeholder="https://www.chinanews.com.cn/rss/edu.xml"></div>
+    <div class="grid cols-2" style="gap:14px">
+      <div class="field"><label>分类</label><input type="text" id="n-cat" placeholder="教育 / 社会 / 综合"></div>
+      <div class="field"><label>抓取间隔（秒）</label><input type="number" id="n-delay" value="60" min="10"></div>
+    </div>
+    <div class="hint small muted">系统遵循目标站点 robots.txt，并按域名限速抓取。</div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn" onclick="YQ.closeModal('src')">取消</button>
+    <button class="btn primary" id="n-save">添加</button>
+  </div>
+</div>
+
+<script src="/assets/app.js"></script>
+<script>
+(function () {
+  const { api, $, esc, fmtTime, rel, toast, openModal, closeModal } = YQ;
+
+  async function loadSettings() {
+    let s;
+    try { s = await api('/system/settings'); } catch (e) { toast(e.message, 'err'); return; }
+    $('#s-wecom').value = s.wecom_webhook || '';
+    $('#s-sms-webhook').value = s.sms_webhook || '';
+    $('#s-sms-to').value = s.sms_to || '';
+    $('#s-sms-token').value = ''; $('#s-sms-token').placeholder = s.has_sms_token ? '已设置（留空不修改）' : '留空表示不修改';
+    $('#s-feishu').value = s.feishu_webhook || '';
+    $('#s-dingtalk').value = s.dingtalk_webhook || '';
+    $('#s-host').value = s.smtp_host || '';
+    $('#s-port').value = s.smtp_port || '';
+    $('#s-secure').value = s.smtp_secure === 'false' ? 'false' : 'true';
+    $('#s-user').value = s.smtp_user || '';
+    $('#s-pass').value = ''; $('#s-pass').placeholder = s.has_smtp_pass ? '已设置（留空不修改）' : '留空表示不修改';
+    $('#s-from').value = s.mail_from || '';
+    $('#s-to').value = s.mail_to || '';
+    $('#s-crawl').value = s.crawl_interval_min || 15;
+    $('#s-eval').value = s.eval_interval_min || 5;
+    $('#s-hot').value = s.hot_interval_min || 30;
+    $('#s-severe').value = s.severity_interval_min || 2;
+    $('#s-severe-alert').value = s.severity_alert_enabled === 'false' ? 'false' : 'true';
+    $('#s-daily').value = s.daily_report_enabled === 'false' ? 'false' : 'true';
+    $('#s-searx').value = s.searxng_url || '';
+    $('#s-web-sites').value = s.web_search_sites || 'xiaohongshu.com,douyin.com,weibo.com,tieba.baidu.com';
+    $('#s-web-max').value = s.web_search_max_queries || 20;
+    $('#s-web-pages').value = s.web_search_pages || 2;
+    $('#s-web-range').value = s.web_search_time_range || '';
+    $('#s-web-enabled').value = s.web_search_enabled === 'true' ? 'true' : 'false';
+    $('#s-web-interval').value = s.web_search_interval_min || 60;
+    $('#web-note').textContent = s.web_search_last_run ? `上次检索 ${rel(s.web_search_last_run)}` : '尚未执行历史检索';
+    $('#s-qq-enabled').value = s.qq_enabled === 'true' ? 'true' : 'false';
+    $('#s-qq-uin').value = s.qq_uin || '';
+    $('#s-qq-password').value = '';
+    $('#s-qq-password').placeholder = s.has_qq_password ? '已设置（留空不修改）' : '留空表示扫码登录';
+    $('#s-qq-groups').value = s.qq_groups || '';
+    $('#s-qq-require-subject').value = s.qq_require_subject === 'false' ? 'false' : 'true';
+    $('#s-wx-enabled').value = s.wechat_enabled === 'true' ? 'true' : 'false';
+    $('#s-gc-token').value = s.groupchat_webhook_token || '';
+    $('#s-wx-groups').value = s.wechat_groups || '';
+    $('#s-wx-require-subject').value = s.wechatgroup_require_subject === 'false' ? 'false' : 'true';
+    $('#s-wecom-corp').value = s.wecom_corp_id || '';
+    $('#s-wecom-cb-token').value = s.wecom_callback_token || '';
+    $('#s-wecom-aes').value = s.wecom_encoding_aes_key || '';
+  }
+
+  function webSettingsBody() {
+    return {
+      searxng_url: $('#s-searx').value.trim(),
+      web_search_sites: $('#s-web-sites').value.trim(),
+      web_search_max_queries: $('#s-web-max').value,
+      web_search_pages: $('#s-web-pages').value,
+      web_search_time_range: $('#s-web-range').value,
+      web_search_enabled: $('#s-web-enabled').value,
+      web_search_interval_min: $('#s-web-interval').value,
+    };
+  }
+
+  $('#save-web').onclick = async function () {
+    this.disabled = true;
+    try {
+      await api('/system/settings', { method: 'POST', body: webSettingsBody() });
+      toast('检索设置已保存', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#run-web').onclick = async function () {
+    if (!$('#s-searx').value.trim()) return toast('请先填写 SearXNG 地址', 'err');
+    this.disabled = true; const old = this.textContent; this.textContent = '检索中…';
+    try {
+      await api('/system/settings', { method: 'POST', body: webSettingsBody() });
+      const r = await api('/websearch/run', { method: 'POST', body: {} });
+      const st = r.stats || {};
+      $('#web-note').textContent = `新增 ${st.inserted || 0} 条（待研判 ${st.loose || 0}）`;
+      toast(`检索完成：新增 ${st.inserted || 0} 条，待研判 ${st.loose || 0} 条`, 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false; this.textContent = old;
+  };
+
+  $('#save-settings').onclick = async function () {
+    this.disabled = true;
+    try {
+      await api('/system/settings', { method: 'POST', body: {
+        wecom_webhook: $('#s-wecom').value.trim(),
+        feishu_webhook: $('#s-feishu').value.trim(), dingtalk_webhook: $('#s-dingtalk').value.trim(),
+        smtp_host: $('#s-host').value.trim(), smtp_port: $('#s-port').value,
+        smtp_secure: $('#s-secure').value, smtp_user: $('#s-user').value.trim(),
+        smtp_pass: $('#s-pass').value, mail_from: $('#s-from').value.trim(), mail_to: $('#s-to').value.trim(),
+        sms_webhook: $('#s-sms-webhook').value.trim(), sms_to: $('#s-sms-to').value.trim(), sms_token: $('#s-sms-token').value,
+        crawl_interval_min: $('#s-crawl').value, eval_interval_min: $('#s-eval').value,
+        hot_interval_min: $('#s-hot').value, severity_interval_min: $('#s-severe').value,
+        severity_alert_enabled: $('#s-severe-alert').value,
+        daily_report_enabled: $('#s-daily').value,
+      } });
+      $('#save-note').textContent = '已保存 ' + fmtTime(new Date().toISOString());
+      toast('设置已保存', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  document.querySelectorAll('[data-test]').forEach(btn => {
+    btn.onclick = async function () {
+      const ch = this.dataset.test;
+      const map = { feishu: '#s-feishu', dingtalk: '#s-dingtalk', wecom: '#s-wecom', sms: '#s-sms-webhook' };
+      const webhook = $(map[ch]).value.trim();
+      if (!webhook) return toast(ch === 'sms' ? '请先填写短信网关地址' : '请先填写 Webhook 地址', 'err');
+      if (ch === 'sms' && !$('#s-sms-to').value.trim()) return toast('请先填写接收手机号', 'err');
+      this.disabled = true;
+      try {
+        const body = { channel: ch, webhook };
+        if (ch === 'sms') { body.to = $('#s-sms-to').value.trim(); body.token = $('#s-sms-token').value.trim(); }
+        await api('/system/push-test', { method: 'POST', body });
+        toast('测试消息已发送', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      this.disabled = false;
+    };
+  });
+  $('#test-mail').onclick = async function () {
+    this.disabled = true;
+    try { const r = await api('/alerts/test-mail', { method: 'POST', body: {} }); toast(r.ok ? `测试邮件已发送至 ${r.count} 个收件人` : '失败：' + r.error, r.ok ? 'ok' : 'err'); }
+    catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  async function loadSources() {
+    let d;
+    try { d = await api('/sources'); } catch (e) { toast(e.message, 'err'); return; }
+    $('#src-table').innerHTML = `<thead><tr><th>名称</th><th>地址</th><th>分类</th><th>间隔</th><th>最近结果</th><th>状态</th><th>操作</th></tr></thead><tbody>` +
+      d.items.map(s => `<tr>
+        <td>${esc(s.name)}</td>
+        <td class="small muted" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.url)}</td>
+        <td>${esc(s.category || '')}</td>
+        <td class="nowrap">${s.crawl_delay}s</td>
+        <td class="small">${s.last_run_at ? `${esc(s.last_status || '')} · ${s.last_count || 0} 条 · ${rel(s.last_run_at)}` : '未运行'}</td>
+        <td><span class="dot ${s.enabled ? 'on' : 'off'}"></span> ${s.enabled ? '启用' : '停用'}</td>
+        <td class="nowrap"><button class="btn sm" data-toggle="${s.id}" data-on="${s.enabled ? 1 : 0}">${s.enabled ? '停用' : '启用'}</button>
+          <button class="btn sm danger" data-del="${s.id}">删除</button></td></tr>`).join('') + '</tbody>';
+  }
+
+  $('#src-table').addEventListener('click', async function (e) {
+    const b = e.target.closest('[data-toggle],[data-del]');
+    if (!b) return;
+    try {
+      if (b.dataset.toggle) await api(`/sources/${b.dataset.toggle}/toggle`, { method: 'POST' });
+      else { if (!confirm('确认删除该数据源？')) return; await api('/sources/' + b.dataset.del, { method: 'DELETE' }); }
+      toast('操作成功', 'ok'); loadSources();
+    } catch (ex) { toast(ex.message, 'err'); }
+  });
+
+  $('#btn-add-src').onclick = () => { ['n-name', 'n-url', 'n-cat'].forEach(k => $('#' + k).value = ''); $('#n-delay').value = 60; openModal('src'); };
+  $('#n-save').onclick = async function () {
+    if (!$('#n-name').value.trim() || !$('#n-url').value.trim()) return toast('请填写名称与地址', 'err');
+    this.disabled = true;
+    try {
+      await api('/sources', { method: 'POST', body: { name: $('#n-name').value.trim(), url: $('#n-url').value.trim(), category: $('#n-cat').value.trim() || '综合', crawl_delay: Number($('#n-delay').value) || 60 } });
+      toast('已添加', 'ok'); closeModal('src'); loadSources();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#btn-crawl').onclick = async function () {
+    this.disabled = true; this.textContent = '抓取中…';
+    try { const r = await api('/sources/crawl', { method: 'POST', body: { detail: true } }); toast(`抓取完成，新增 ${r.inserted || 0} 条`, 'ok'); loadSources(); }
+    catch (e) { toast(e.message, 'err'); }
+    this.disabled = false; this.textContent = '立即抓取';
+  };
+
+  $('#btn-pass').onclick = async function () {
+    const o = $('#p-old').value, n = $('#p-new').value, n2 = $('#p-new2').value;
+    if (!o || !n) return toast('请填写原密码与新密码', 'err');
+    if (n !== n2) return toast('两次输入的新密码不一致', 'err');
+    if (n.length < 6) return toast('新密码至少 6 位', 'err');
+    this.disabled = true;
+    try {
+      await api('/auth/password', { method: 'POST', body: { oldPassword: o, newPassword: n } });
+      toast('密码已修改，请重新登录', 'ok');
+      setTimeout(() => { location.href = '/login.html'; }, 1200);
+    } catch (e) { toast(e.message, 'err'); this.disabled = false; }
+  };
+
+  // ===== 群聊监控：QQ / 微信 设置保存、启停、二维码与测试入库 =====
+  $('#gc-save-qq').onclick = async function () {
+    const enabled = $('#s-qq-enabled').value === 'true';
+    const uin = $('#s-qq-uin').value.trim();
+    if (enabled && !uin) return toast('启用 QQ 监控需先填写 QQ 号', 'err');
+    this.disabled = true;
+    try {
+      await api('/system/settings', { method: 'POST', body: {
+        qq_enabled: $('#s-qq-enabled').value,
+        qq_uin: uin,
+        qq_password: $('#s-qq-password').value,
+        qq_groups: $('#s-qq-groups').value.trim(),
+        qq_require_subject: $('#s-qq-require-subject').value,
+      } });
+      if (enabled) {
+        const r = await api('/groupchat/qq/start', { method: 'POST', body: {} });
+        if (r && r.ok) toast('QQ 监控已启动，若提示扫码请点“查看二维码”', 'ok');
+        else toast('启动失败：' + ((r && (r.error || (r.status && r.status.lastError))) || '未知错误'), 'err');
+      } else {
+        toast('QQ 监控设置已保存（未启用）', 'ok');
+      }
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#gc-qq-stop').onclick = async function () {
+    this.disabled = true;
+    try {
+      const r = await api('/groupchat/qq/stop', { method: 'POST', body: {} });
+      toast(r && r.ok ? 'QQ 监控已停止' : '停止失败', r && r.ok ? 'ok' : 'err');
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#gc-qq-qr').onclick = function () {
+    const box = $('#qq-qr-box');
+    box.innerHTML = `<img src="/api/groupchat/qq/qr?t=${Date.now()}" alt="QQ登录二维码" style="max-width:220px;border:1px solid #eee;border-radius:6px">`;
+  };
+
+  $('#gc-save-wx').onclick = async function () {
+    this.disabled = true;
+    try {
+      await api('/system/settings', { method: 'POST', body: {
+        wechat_enabled: $('#s-wx-enabled').value,
+        groupchat_webhook_token: $('#s-gc-token').value.trim(),
+        wechat_groups: $('#s-wx-groups').value.trim(),
+        wechatgroup_require_subject: $('#s-wx-require-subject').value,
+        wecom_corp_id: $('#s-wecom-corp').value.trim(),
+        wecom_callback_token: $('#s-wecom-cb-token').value.trim(),
+        wecom_encoding_aes_key: $('#s-wecom-aes').value.trim(),
+      } });
+      toast('微信监控设置已保存', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false;
+  };
+
+  $('#gc-test').onclick = async function () {
+    const text = $('#gc-test-text').value.trim();
+    if (!text) return toast('请输入测试文本', 'err');
+    this.disabled = true; const old = this.textContent; this.textContent = '测试中…';
+    const out = $('#gc-test-result');
+    try {
+      const r = await api('/groupchat/test-ingest', { method: 'POST', body: { platform: 'qqgroup', text } });
+      const parts = [];
+      parts.push(r.inserted ? '已入库' : '未入库（重复）');
+      parts.push(`命中=${r.matched ? '是' : '否'}`);
+      if (r.match_level) parts.push(`级别=${r.match_level}`);
+      if (r.level) parts.push(`严重度=${r.level}`);
+      if (r.schemes && r.schemes.length) parts.push(`方案#${r.schemes.join(',')}`);
+      if (r.reason) parts.push(r.reason);
+      out.textContent = parts.join(' · ');
+      out.className = r.matched ? 'sub' : 'sub muted';
+    } catch (e) { out.textContent = '失败：' + e.message; out.className = 'sub muted'; }
+    this.disabled = false; this.textContent = old;
+  };
+
+  (async function () {
+    await YQ.shell('settings', '系统设置');
+    await loadSettings();
+    await loadSources();
+  })();
+})();
+</script>
+</body>
+</html>

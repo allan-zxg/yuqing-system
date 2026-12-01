@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>观舆 · 舆情监测系统</title>
+<style>
+  :root{
+    --ink:#15181F;
+    --ink-2:#2B3040;
+    --paper:#F4EFE6;
+    --paper-2:#EAE2D4;
+    --seal:#B23A2E;
+    --seal-deep:#8C2A21;
+    --jade:#3F6E5A;
+    --line:rgba(21,24,31,.14);
+    --serif:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","SimSun",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--ink);color:var(--paper);
+    font-family:var(--sans);
+    overflow:hidden;
+  }
+  /* 背景：宣纸纤维 + 墨晕 */
+  .stage{
+    position:relative;height:100vh;display:grid;
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .stage::before{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+    background:
+      radial-gradient(900px 620px at 12% 8%, rgba(63,110,90,.28), transparent 60%),
+      radial-gradient(760px 520px at 88% 96%, rgba(178,58,46,.22), transparent 62%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
+    mix-blend-mode:screen;
+  }
+  /* 竖向细格栅 */
+  .stage::after{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.16;
+    background:repeating-linear-gradient(90deg, rgba(244,239,230,.5) 0 1px, transparent 1px 96px);
+  }
+
+  /* ---------- 左：题识 ---------- */
+  .masthead{
+    position:relative;z-index:2;padding:56px 58px;display:flex;flex-direction:column;
+  }
+  .kicker{
+    display:flex;align-items:center;gap:14px;
+    font-size:12px;letter-spacing:.42em;text-transform:uppercase;color:rgba(244,239,230,.62);
+    animation:fade 1s .05s both;
+  }
+  .kicker i{display:block;width:52px;height:1px;background:var(--seal);}
+  .title-block{margin-top:auto;position:relative;}
+  .title-block h1{
+    font-family:var(--serif);font-weight:600;
+    font-size:clamp(56px,7.2vw,104px);line-height:.98;letter-spacing:.08em;
+    margin:0;display:flex;gap:.12em;
+  }
+  .title-block h1 span{
+    display:inline-block;opacity:0;transform:translateY(34px);
+    animation:rise .9s cubic-bezier(.2,.8,.2,1) forwards;
+  }
+  .title-block h1 span:nth-child(1){animation-delay:.18s;}
+  .title-block h1 span:nth-child(2){animation-delay:.3s;}
+  .title-block h1 span:nth-child(3){animation-delay:.42s;}
+  .title-block h1 em{font-style:normal;color:var(--seal);}
+  .title-block .lede{
+    margin-top:26px;max-width:30em;font-size:14px;line-height:2;color:rgba(244,239,230,.7);
+    border-left:1px solid rgba(244,239,230,.28);padding-left:16px;
+    animation:fade 1s .62s both;
+  }
+  .seal{
+    position:absolute;right:6px;bottom:-6px;
+    width:112px;height:112px;border:3px solid var(--seal);border-radius:6px;
+    color:var(--seal);font-family:var(--serif);font-size:30px;line-height:1.15;
+    display:grid;place-items:center;text-align:center;letter-spacing:.08em;
+    transform:rotate(-6deg);opacity:.9;
+    animation:stamp .8s .8s both;
+  }
+  .seal::after{content:"";position:absolute;inset:6px;border:1px solid rgba(178,58,46,.55);border-radius:3px;}
+  .footline{
+    margin-top:44px;display:flex;gap:36px;font-size:12px;color:rgba(244,239,230,.5);
+    letter-spacing:.16em;animation:fade 1s .9s both;
+  }
+  .footline b{color:rgba(244,239,230,.82);font-weight:500;}
+
+  /* ---------- 右：登录 ---------- */
+  .portal{
+    position:relative;z-index:2;display:grid;place-items:center;padding:40px;
+    background:linear-gradient(180deg, rgba(244,239,230,.055), rgba(244,239,230,.02));
+    border-left:1px solid rgba(244,239,230,.1);
+  }
+  .card{
+    width:min(388px,100%);
+    background:var(--paper);
+    color:var(--ink);
+    padding:38px 34px 30px;
+    position:relative;
+    box-shadow:0 34px 70px -30px rgba(0,0,0,.85), 0 0 0 1px rgba(0,0,0,.18);
+    animation:cardIn .85s .25s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .card::before{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)' opacity='.18'/%3E%3C/svg%3E");
+  }
+  .card > *{position:relative;z-index:1;}
+  .card .eyebrow{
+    font-size:11px;letter-spacing:.34em;color:#8A8378;text-transform:uppercase;
+  }
+  .card h2{
+    font-family:var(--serif);font-size:26px;font-weight:600;letter-spacing:.1em;
+    margin:10px 0 4px;
+  }
+  .card .hint{font-size:12px;color:#7B7568;line-height:1.9;margin:0 0 24px;}
+  .card .hint b{color:var(--seal-deep);font-weight:600;}
+
+  .field{position:relative;margin-bottom:16px;}
+  .field label{
+    display:block;font-size:11px;letter-spacing:.24em;color:#7B7568;margin-bottom:7px;
+  }
+  .field input{
+    width:100%;padding:12px 2px;border:0;border-bottom:1px solid rgba(21,24,31,.3);
+    background:transparent;font-size:16px;font-family:var(--sans);color:var(--ink);
+    outline:none;transition:border-color .25s;
+  }
+  .field input::placeholder{color:#B4AC9D;font-size:14px;letter-spacing:.04em;}
+  .field input:focus{border-bottom-color:var(--seal);}
+  .field::after{
+    content:"";position:absolute;left:0;bottom:0;height:1px;width:0;background:var(--seal);
+    transition:width .35s cubic-bezier(.2,.8,.2,1);
+  }
+  .field:focus-within::after{width:100%;}
+
+  .err{min-height:20px;color:var(--seal-deep);font-size:12.5px;margin:2px 0 6px;letter-spacing:.02em;}
+  .submit{
+    width:100%;margin-top:6px;padding:13px 16px;
+    background:var(--ink);color:var(--paper);border:0;cursor:pointer;
+    font-family:var(--sans);font-size:15px;letter-spacing:.34em;
+    position:relative;overflow:hidden;transition:background .25s;
+  }
+  .submit:hover{background:var(--seal);}
+  .submit:disabled{opacity:.6;cursor:wait;}
+  .submit span{position:relative;z-index:1;}
+  .submit::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(120deg,transparent 30%,rgba(244,239,230,.28) 50%,transparent 70%);
+    transform:translateX(-120%);transition:transform .6s;
+  }
+  .submit:hover::after{transform:translateX(120%);}
+
+  .meta-row{
+    display:flex;justify-content:space-between;align-items:center;
+    margin-top:22px;padding-top:16px;border-top:1px solid rgba(21,24,31,.12);
+    font-size:11.5px;color:#8A8378;letter-spacing:.04em;
+  }
+  .meta-row .dotline{display:flex;align-items:center;gap:7px;}
+  .meta-row .dotline i{width:6px;height:6px;border-radius:50%;background:var(--jade);box-shadow:0 0 0 3px rgba(63,110,90,.16);}
+
+  @keyframes rise{to{opacity:1;transform:none;}}
+  @keyframes fade{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+  @keyframes cardIn{from{opacity:0;transform:translateY(32px) rotate(.6deg);}to{opacity:1;transform:none;}}
+  @keyframes stamp{0%{opacity:0;transform:rotate(-18deg) scale(1.5);}70%{opacity:.92;transform:rotate(-4deg) scale(.96);}100%{opacity:.9;transform:rotate(-6deg) scale(1);}}
+
+  @media (max-width:920px){
+    body{overflow:auto;}
+    .stage{grid-template-columns:1fr;min-height:100vh;height:auto;}
+    .masthead{padding:40px 28px 24px;}
+    .title-block{margin-top:44px;}
+    .title-block h1{font-size:clamp(46px,13vw,74px);}
+    .seal{position:static;margin-top:26px;width:86px;height:86px;font-size:23px;}
+    .footline{display:none;}
+    .portal{padding:0 22px 56px;border-left:0;background:none;}
+    .card{padding:30px 24px 24px;}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="masthead">
+    <div class="kicker"><i></i>PUBLIC OPINION MONITOR</div>
+
+    <div class="title-block">
+      <h1><span>观</span><span>舆</span><span><em>·</em></span><span>知</span><span>势</span></h1>
+      <p class="lede">
+        以关键词为纲，察全网之言。主贴、评论、定位与违禁之辞，皆归一处；
+        正负之间，见微知著。
+      </p>
+      <div class="seal">舆<br>情</div>
+    </div>
+
+    <div class="footline">
+      <div><b>90%+</b> 平台覆盖</div>
+      <div><b>2 年</b> 数据留存</div>
+      <div><b>实时</b> 预警推送</div>
+    </div>
+  </section>
+
+  <section class="portal">
+    <form class="card" id="login-form" autocomplete="on" novalidate>
+      <div class="eyebrow">Authorized Access</div>
+      <h2>账号登录</h2>
+      <p class="hint">账号与密码由<b>开发者</b>或<b>主管理员</b>统一分配，如需开通请联系管理员。</p>
+
+      <div class="field">
+        <label for="username">账号 / ACCOUNT</label>
+        <input id="username" name="username" type="text" placeholder="请输入账号" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="password">密码 / PASSWORD</label>
+        <input id="password" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" required>
+      </div>
+
+      <div class="err" id="err" role="alert"></div>
+      <button class="submit" type="submit" id="submit"><span>登 录</span></button>
+
+      <div class="meta-row">
+        <div class="dotline"><i></i>服务运行中</div>
+        <div>默认管理员 admin / Admin@123</div>
+      </div>
+    </form>
+  </section>
+</div>
+
+<script>
+(function () {
+  const form = document.getElementById('login-form');
+  const err = document.getElementById('err');
+  const submit = document.getElementById('submit');
+
+  async function doLogin(e) {
+    e.preventDefault();
+    err.textContent = '';
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { err.textContent = '请输入账号和密码'; return; }
+    submit.disabled = true;
+    submit.querySelector('span').textContent = '登 录 中';
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '登录失败');
+      location.href = '/dashboard.html';
+    } catch (ex) {
+      err.textContent = ex.message || '登录失败，请重试';
+      submit.disabled = false;
+      submit.querySelector('span').textContent = '登 录';
+    }
+  }
+
+  form.addEventListener('submit', doLogin);
+})();
+</script>
+</body>
+</html>
