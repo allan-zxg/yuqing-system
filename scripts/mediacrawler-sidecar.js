@@ -38,6 +38,12 @@ const GET_COMMENT = process.env.MC_GET_COMMENT || 'false';
 // 相邻关键词采集之间的间隔（毫秒）。抖音等平台对连续快速搜索会限流（直接返回空结果而非报错），
 // 适当拉开间隔可降低触发概率；设 0 关闭。默认 10s。
 const CRAWL_INTERVAL_MS = Math.max(0, parseInt(process.env.MC_CRAWL_INTERVAL_MS || '10000', 10) || 0);
+// 空结果/失败退避重试：平台限流时表现为「返回空」(抖音, exit 0) 或「抛异常」(小红书, exit 1)，
+// 两者在旁路都体现为 0 条。退避一段时间后重试通常可恢复。设 MC_EMPTY_RETRY=0 关闭重试。
+const EMPTY_RETRY = Math.max(0, parseInt(process.env.MC_EMPTY_RETRY || '2', 10) || 0);
+const EMPTY_BACKOFF_MS = Math.max(5000, parseInt(process.env.MC_EMPTY_BACKOFF_MS || '120000', 10) || 120000);
+// 连续 N 个关键词（含重试）仍为 0 条，判定为会话失效/持续限流，熔断当前平台本轮剩余关键词，避免空耗。
+const EMPTY_BREAKER = Math.max(2, parseInt(process.env.MC_EMPTY_BREAKER || '4', 10) || 4);
 
 // 主进程平台标识 → MediaCrawler 平台标识
 const PLATFORM_MAP = {
@@ -59,6 +65,15 @@ function mapPlatform(p) { return PLATFORM_MAP[String(p || '').toLowerCase()] || 
 
 function slug(s) {
   return String(s || '').replace(/[^\w\u4e00-\u9fa5]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'kw';
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 function readJsonFile(p) {
@@ -160,24 +175,69 @@ async function crawlOne(platform, keyword, maxNotes) {
   return items;
 }
 
+let lastCoverage = {};
+function computeCoverage() {
+  const { platforms, keywords } = getPlans();
+  const out = {};
+  for (const p of platforms) {
+    let hit = 0;
+    for (const kw of keywords) {
+      const e = cache.get(`${p}|${kw}`);
+      if (e && e.count > 0) hit++;
+    }
+    out[p] = { total: keywords.length, hit, miss: keywords.length - hit, rate: keywords.length ? +(hit / keywords.length).toFixed(2) : 0 };
+  }
+  return out;
+}
+
+/** 单个关键词采集，0 条时退避重试（覆盖限流空结果与崩溃退出两种情况） */
+async function crawlWithRetry(platform, keyword, maxNotes) {
+  let items = [];
+  for (let attempt = 0; attempt <= EMPTY_RETRY; attempt++) {
+    items = await crawlOne(platform, keyword, maxNotes);
+    if (items.length > 0) break;
+    if (attempt < EMPTY_RETRY) {
+      const backoff = EMPTY_BACKOFF_MS * (attempt + 1);
+      console.log(`[MC旁路] ${platform}/${keyword} 第${attempt + 1}次返回 0 条（疑似限流/会话异常），${(backoff / 1000).toFixed(0)}s 后退避重试`);
+      await sleep(backoff);
+    } else {
+      console.log(`[MC旁路] ${platform}/${keyword} 经 ${EMPTY_RETRY + 1} 次仍为 0 条，记入本轮缺失`);
+    }
+  }
+  return items;
+}
+
 async function runAllPlans() {
   const { platforms, keywords, maxNotes } = getPlans();
   if (!platforms.length || !keywords.length) {
     console.log('[MC旁路] 未配置 mediacrawler_platforms / mediacrawler_keywords，跳过本轮');
     return;
   }
-  let idx = 0;
-  const total = platforms.length * keywords.length;
   for (const p of platforms) {
-    for (const kw of keywords) {
-      idx += 1;
-      if (idx > 1 && CRAWL_INTERVAL_MS > 0) {
-        await new Promise(r => setTimeout(r, CRAWL_INTERVAL_MS));
+    // 每轮打乱关键词顺序，避免限流时尾部关键词恒为同一批
+    const order = shuffle(keywords);
+    let consecutiveFails = 0;
+    let first = true;
+    for (const kw of order) {
+      if (!first && CRAWL_INTERVAL_MS > 0) await sleep(CRAWL_INTERVAL_MS);
+      first = false;
+      try {
+        const items = await crawlWithRetry(p, kw, maxNotes);
+        consecutiveFails = items.length > 0 ? 0 : consecutiveFails + 1;
+      } catch (e) {
+        lastError = e.message;
+        console.error('[MC旁路]', e.message);
+        consecutiveFails += 1;
       }
-      try { await crawlOne(p, kw, maxNotes); } catch (e) { lastError = e.message; console.error('[MC旁路]', e.message); }
+      if (consecutiveFails >= EMPTY_BREAKER) {
+        console.log(`[MC旁路] 平台 ${p} 连续 ${consecutiveFails} 个关键词为 0，疑似会话失效或持续限流，熔断本轮剩余关键词`);
+        break;
+      }
     }
   }
   lastRunAt = new Date().toISOString();
+  lastCoverage = computeCoverage();
+  console.log(`[MC旁路] 本轮完成 ${lastRunAt}，覆盖率=${JSON.stringify(lastCoverage)}`);
 }
 
 /* ---------------- HTTP 接口（与 mediacrawler.js 契约一致） ---------------- */
@@ -190,7 +250,7 @@ function startServer() {
   app.get('/status', (_req, res) => {
     const entries = [];
     for (const [k, v] of cache.entries()) entries.push({ key: k, count: v.count, crawledAt: v.crawledAt });
-    res.json({ ok: true, lastRunAt, lastError, plans: getPlans(), cache: entries });
+    res.json({ ok: true, lastRunAt, lastError, plans: getPlans(), cache: entries, coverage: computeCoverage(), lastCoverage });
   });
 
   app.post('/api/search', (req, res) => {
