@@ -35,6 +35,9 @@ const HEADLESS = process.env.MC_HEADLESS || 'true';
 // 主进程 src/fetch/mediacrawler.js 通过 /api/comments 单独取评论并带熔断，不依赖采集时评论。
 // 如需采集时抓评论，设 MC_GET_COMMENT=true。
 const GET_COMMENT = process.env.MC_GET_COMMENT || 'false';
+// 相邻关键词采集之间的间隔（毫秒）。抖音等平台对连续快速搜索会限流（直接返回空结果而非报错），
+// 适当拉开间隔可降低触发概率；设 0 关闭。默认 10s。
+const CRAWL_INTERVAL_MS = Math.max(0, parseInt(process.env.MC_CRAWL_INTERVAL_MS || '10000', 10) || 0);
 
 // 主进程平台标识 → MediaCrawler 平台标识
 const PLATFORM_MAP = {
@@ -163,8 +166,14 @@ async function runAllPlans() {
     console.log('[MC旁路] 未配置 mediacrawler_platforms / mediacrawler_keywords，跳过本轮');
     return;
   }
+  let idx = 0;
+  const total = platforms.length * keywords.length;
   for (const p of platforms) {
     for (const kw of keywords) {
+      idx += 1;
+      if (idx > 1 && CRAWL_INTERVAL_MS > 0) {
+        await new Promise(r => setTimeout(r, CRAWL_INTERVAL_MS));
+      }
       try { await crawlOne(p, kw, maxNotes); } catch (e) { lastError = e.message; console.error('[MC旁路]', e.message); }
     }
   }
