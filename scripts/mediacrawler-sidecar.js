@@ -43,7 +43,7 @@ const CRAWL_INTERVAL_MS = Math.max(0, parseInt(process.env.MC_CRAWL_INTERVAL_MS 
 const EMPTY_RETRY = Math.max(0, parseInt(process.env.MC_EMPTY_RETRY || '2', 10) || 0);
 const EMPTY_BACKOFF_MS = Math.max(5000, parseInt(process.env.MC_EMPTY_BACKOFF_MS || '120000', 10) || 120000);
 // 连续 N 个关键词（含重试）仍为 0 条，判定为会话失效/持续限流，熔断当前平台本轮剩余关键词，避免空耗。
-const EMPTY_BREAKER = Math.max(2, parseInt(process.env.MC_EMPTY_BREAKER || '4', 10) || 4);
+const EMPTY_BREAKER = Math.max(2, parseInt(process.env.MC_EMPTY_BREAKER || '2', 10) || 2);
 
 // 主进程平台标识 → MediaCrawler 平台标识
 const PLATFORM_MAP = {
