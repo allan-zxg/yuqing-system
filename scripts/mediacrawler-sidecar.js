@@ -31,6 +31,10 @@ const MC_HOME = process.env.MC_HOME || 'C:\\Users\\17588\\mediacrawler\\MediaCra
 const PORT = parseInt(process.env.MC_PORT || '8100', 10);
 const SAVE_BASE = process.env.MC_SAVE_BASE || path.join(MC_HOME, 'data', 'sidecar');
 const HEADLESS = process.env.MC_HEADLESS || 'true';
+// 是否在采集时抓取评论。默认 false：评论接口反爬严格，失败会让 main.py 在保存前崩溃（丢失整组笔记）。
+// 主进程 src/fetch/mediacrawler.js 通过 /api/comments 单独取评论并带熔断，不依赖采集时评论。
+// 如需采集时抓评论，设 MC_GET_COMMENT=true。
+const GET_COMMENT = process.env.MC_GET_COMMENT || 'false';
 
 // 主进程平台标识 → MediaCrawler 平台标识
 const PLATFORM_MAP = {
@@ -73,19 +77,31 @@ function readJsonlFile(p) {
 function loadItemsFromDir(runDir, mcPlatform) {
   const items = [];
   if (!runDir || !fs.existsSync(runDir)) return items;
-  for (const sub of ['json', 'jsonl']) {
-    const full = path.join(runDir, mcPlatform, sub);
-    if (!fs.existsSync(full)) continue;
-    let files = [];
-    try { files = fs.readdirSync(full); } catch { continue; }
-    for (const f of files) {
-      const fp = path.join(full, f);
-      if (f.endsWith('.json')) {
-        const data = readJsonFile(fp);
-        if (Array.isArray(data)) items.push(...data);
-        else if (data && typeof data === 'object') items.push(data);
-      } else if (f.endsWith('.jsonl')) {
-        items.push(...readJsonlFile(fp));
+  // 候选子目录：优先 MC CLI 名（xhs/dy/...），同时扫描 runDir 下所有子目录。
+  // MediaCrawler 实际写入的目录名是平台全名（如 CLI 传 dy → 落盘目录为 douyin），
+  // 仅按 mcPlatform 查找会漏读，因此扫描全部含 json/jsonl 的子目录以兼容所有平台。
+  const candidateBases = new Set();
+  if (mcPlatform) candidateBases.add(path.join(runDir, mcPlatform));
+  let topDirs = [];
+  try { topDirs = fs.readdirSync(runDir, { withFileTypes: true }); } catch { /* ignore */ }
+  for (const d of topDirs) {
+    if (d.isDirectory()) candidateBases.add(path.join(runDir, d.name));
+  }
+  for (const base of candidateBases) {
+    for (const sub of ['json', 'jsonl']) {
+      const full = path.join(base, sub);
+      if (!fs.existsSync(full)) continue;
+      let files = [];
+      try { files = fs.readdirSync(full); } catch { continue; }
+      for (const f of files) {
+        const fp = path.join(full, f);
+        if (f.endsWith('.json')) {
+          const data = readJsonFile(fp);
+          if (Array.isArray(data)) items.push(...data);
+          else if (data && typeof data === 'object') items.push(data);
+        } else if (f.endsWith('.jsonl')) {
+          items.push(...readJsonlFile(fp));
+        }
       }
     }
   }
@@ -122,7 +138,7 @@ async function crawlOne(platform, keyword, maxNotes) {
     '--type', 'search',
     '--keywords', keyword,
     '--save_data_option', 'json',
-    '--get_comment', 'true',
+    '--get_comment', GET_COMMENT,
     '--get_sub_comment', 'false',
     '--get_media', 'false',
     '--headless', HEADLESS,

@@ -1,4 +1,4 @@
-# MediaCrawler 启动器：先扫码登录小红书/抖音（cookies 持久化），再启动 Node 旁路服务。
+﻿# MediaCrawler 启动器：先扫码登录小红书/抖音（cookies 持久化），再启动 Node 旁路服务。
 # 用法：在 yuqing-system 目录下执行  powershell -ExecutionPolicy Bypass -File .\scripts\start-mediacrawler.ps1
 # 说明：扫码登录只需首次执行一次，之后 cookies 会保存到 data/<平台>/，旁路可 headless 自动采集。
 
