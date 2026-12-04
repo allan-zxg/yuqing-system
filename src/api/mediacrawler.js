@@ -31,7 +31,37 @@ function statusView() {
   };
 }
 
-router.get('/status', (_req, res) => res.json(statusView()));
+/** 拉取旁路实时状态（覆盖率 / 缓存 / 最近一次运行），旁路离线时降级返回 */
+async function fetchSidecarStatus(baseUrl) {
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return { online: false, reason: '未配置旁路地址' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3000);
+  try {
+    const res = await fetch(base + '/status', { signal: ctrl.signal });
+    if (!res.ok) return { online: false, reason: `HTTP ${res.status}` };
+    const data = await res.json();
+    return {
+      online: true,
+      lastRunAt: data.lastRunAt || null,
+      lastError: data.lastError || null,
+      coverage: data.coverage || {},
+      lastCoverage: data.lastCoverage || {},
+      cache: Array.isArray(data.cache) ? data.cache : [],
+      plans: data.plans || null,
+    };
+  } catch (e) {
+    return { online: false, reason: e.name === 'AbortError' ? '请求超时' : e.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+router.get('/status', async (_req, res) => {
+  const baseUrl = repo.getSetting('mediacrawler_url', '');
+  const sidecar = await fetchSidecarStatus(baseUrl);
+  res.json({ ...statusView(), sidecar });
+});
 
 router.post('/run', async (req, res) => {
   if (running) return res.status(409).json({ error: '已有检索任务在运行，请稍候' });

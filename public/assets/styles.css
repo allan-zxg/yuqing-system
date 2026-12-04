@@ -216,3 +216,11 @@ textarea { min-height: 90px; resize: vertical; }
 .login-card .desc { color: var(--muted); font-size: 13px; margin: 6px 0 22px; }
 .login-card .err { color: var(--neg); font-size: 13px; min-height: 20px; margin-bottom: 8px; }
 .login-foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 18px; }
+
+/* ---------- 采集健康面板 ---------- */
+.alert { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; line-height: 1.6; }
+.alert.warn { background: #FFF7E6; color: #B26000; border: 1px solid #FFE0B2; }
+.alert.ok { background: var(--pos-weak); color: var(--pos); border: 1px solid #BFE6CE; }
+.alert code { background: rgba(0,0,0,.06); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+.tag.miss { background: var(--neg-weak); color: var(--neg); }
+.tag b { font-weight: 600; margin-left: 2px; }

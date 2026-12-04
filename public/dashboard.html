@@ -55,6 +55,16 @@
         </div>
         <div class="small muted">系统每 15 分钟自动抓取一次公开新闻源；点击「立即抓取」可手动触发。首次运行需等待数据积累。</div>
       </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <h3>MediaCrawler 采集健康</h3><div class="spacer"></div>
+          <span class="sub" id="mc-note"></span>
+          <button class="btn sm" id="btn-mc-run">立即采集</button>
+        </div>
+        <div class="small muted">旁路每轮自动采集小红书 / 抖音等平台；此处实时展示旁路在线、各平台覆盖率、关键词命中与限流冷却状态。覆盖率偏低时通常为平台限流冷却，冷却结束后自动恢复，无需重新扫码。</div>
+        <div id="mc-health" style="margin-top:10px"><div class="empty">加载中…</div></div>
+      </div>
     </section>
   </div>
 </div>
@@ -149,8 +159,94 @@
     this.disabled = false; this.textContent = '立即抓取';
   };
 
+  /* ---------- MediaCrawler 采集健康 ---------- */
+  const PLAT_CN = { xhs: '小红书', douyin: '抖音', kuaishou: '快手', bilibili: '哔哩哔哩', weibo: '微博', tieba: '贴吧', zhihu: '知乎' };
+
+  async function loadMc() {
+    const box = $('#mc-health');
+    if (!box) return;
+    let s = null;
+    try { s = await api('/mediacrawler/status'); }
+    catch (e) { box.innerHTML = `<div class="alert warn">采集状态读取失败：${esc(e.message)}</div>`; return; }
+
+    const sc = s.sidecar || {};
+    const online = !!sc.online;
+    const cov = sc.coverage || {};
+    const limiter = s.limiter || {};
+    const last = s.last_result || null;
+    const plats = (s.platforms && s.platforms.length) ? s.platforms : Object.keys(cov);
+
+    const rows = plats.map(p => {
+      const c = cov[p] || { total: 0, hit: 0, miss: 0 };
+      const rate = c.total ? Math.round(c.hit / c.total * 100) : 0;
+      const cls = !c.total ? 'neu' : rate >= 60 ? 'pos' : rate >= 30 ? 'warn' : 'neg';
+      const lm = limiter[p] || {};
+      const cd = lm.cooldown_left_s > 0
+        ? `<span class="badge warn">冷却 ${lm.cooldown_left_s}s</span>`
+        : '<span class="muted">正常</span>';
+      return `<tr>
+        <td class="nowrap">${esc(PLAT_CN[p] || p)}</td>
+        <td><span class="badge ${cls}">${c.hit}/${c.total}</span> ${rate}%</td>
+        <td>${lm.count != null ? `${lm.count}/${lm.dailyLimit}` : '-'}</td>
+        <td>${cd}</td>
+      </tr>`;
+    }).join('');
+
+    const cache = sc.cache || [];
+    const kwHtml = cache.length
+      ? cache.map(e => {
+          const idx = String(e.key).indexOf('|');
+          const p = idx >= 0 ? e.key.slice(0, idx) : e.key;
+          const kw = idx >= 0 ? e.key.slice(idx + 1) : '';
+          const good = e.count > 0;
+          return `<span class="tag ${good ? 'hit' : 'miss'}" title="${esc(e.crawledAt || '')}">${esc(PLAT_CN[p] || p)} · ${esc(kw)} <b>${e.count}</b></span>`;
+        }).join('')
+      : '<span class="muted">暂无缓存</span>';
+
+    const errs = last && Array.isArray(last.errors) ? last.errors.length : 0;
+    const lastRunHtml = last
+      ? `最近一次：${fmtTime(s.last_run)} · 抓取 ${last.fetched || 0} 条 · 入库 ${last.inserted || 0} 条 · 错误 ${errs}`
+      : '尚未运行';
+
+    const cooling = Object.values(limiter).some(x => x && x.cooldown_left_s > 0);
+    const lowCov = plats.some(p => { const c = cov[p]; return c && c.total > 0 && (c.hit / c.total) < 0.5; });
+    let banner;
+    if (!s.configured) {
+      banner = `<div class="alert warn">尚未配置 MediaCrawler 旁路地址，请到「系统设置」填写 <code>mediacrawler_url</code>。</div>`;
+    } else if (!online) {
+      banner = `<div class="alert warn">MediaCrawler 旁路未启动（${esc(sc.reason || '')}），小红书 / 抖音数据不会更新。请在服务器运行 <code>node scripts/mediacrawler-sidecar.js</code>。</div>`;
+    } else if (cooling || lowCov) {
+      banner = `<div class="alert warn">部分平台疑似被限流、冷却中，覆盖率偏低属正常现象；冷却结束后数据会自动恢复更新，无需重新扫码。</div>`;
+    } else {
+      banner = `<div class="alert ok">旁路在线，各平台采集正常。${sc.lastRunAt ? ' 最近一轮：' + rel(sc.lastRunAt) : ''}</div>`;
+    }
+
+    box.innerHTML =
+      banner +
+      `<table class="tbl"><thead><tr><th>平台</th><th>覆盖率（命中 / 关键词）</th><th>今日配额</th><th>状态</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" class="muted">暂无平台</td></tr>'}</tbody></table>` +
+      `<div style="margin-top:12px"><div class="small muted">关键词命中缓存</div><div style="margin-top:6px">${kwHtml}</div></div>` +
+      `<div class="small muted" style="margin-top:10px">${lastRunHtml}${sc.lastError ? ' · 旁路最近错误：' + esc(sc.lastError) : ''}</div>`;
+
+    const note = $('#mc-note');
+    if (note) note.textContent = '更新于 ' + fmtTime(new Date().toISOString());
+  }
+
+  $('#btn-mc-run').onclick = async function () {
+    this.disabled = true; const old = this.textContent; this.textContent = '采集中…';
+    try {
+      toast('已触发 MediaCrawler 采集（可能需要数分钟）…', 'ok');
+      const r = await api('/mediacrawler/run', { method: 'POST', body: {} });
+      toast(`采集完成：抓取 ${r.fetched || 0} 入库 ${r.inserted || 0} 错误 ${(r.errors || []).length}`, (r.errors && r.errors.length) ? 'warn' : 'ok');
+      await loadMc();
+    } catch (e) { toast(e.message, 'err'); }
+    this.disabled = false; this.textContent = old;
+  };
+
   await load();
+  await loadMc();
   setInterval(load, 30000);
+  setInterval(loadMc, 30000);
 })();
 </script>
 </body>
